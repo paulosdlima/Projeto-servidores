@@ -1,0 +1,191 @@
+{
+  "name": "Dashboard",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "dashboard",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        1984,
+        224
+      ],
+      "id": "49f15f76-0197-4af5-8b77-b223eaa2f391",
+      "name": "Webhook",
+      "webhookId": "ae42720d-a5f7-4271-874d-b0109afe8d3f"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(*) AS total_servidores\nFROM public.servidores;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2192,
+        224
+      ],
+      "id": "a05dbfe9-717a-4459-a962-c8864bc7656a",
+      "name": "Total de Servidores",
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    nome_completo,\n    data_nascimento,\n    nucleo_lotacao,\n    cargo,\n    EXTRACT(DAY FROM data_nascimento) AS dia_aniversario\nFROM public.servidores\nWHERE EXTRACT(MONTH FROM data_nascimento) = EXTRACT(MONTH FROM CURRENT_DATE)\nORDER BY EXTRACT(DAY FROM data_nascimento), nome_completo;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2400,
+        224
+      ],
+      "id": "fae5ab54-c3c5-4409-a17d-f4a7d7161160",
+      "name": "Aniversariantes do mês",
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    cpf,\n    nome_completo,\n    data_nascimento,\n    nucleo_lotacao,\n    sexo,\n    cargo,\n    status\nFROM public.servidores\nORDER BY nome_completo;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2608,
+        224
+      ],
+      "id": "25725898-e40c-46fc-a2a1-b940dedbd529",
+      "name": "Lista de servidores",
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const total = Number($('Total de Servidores').first().json.total_servidores || 0);\nconst aniversariantes = $('Aniversariantes do mês').all().map(i => i.json);\nconst servidores = $('Lista de servidores').all().map(i => i.json);\nconst webhookData = $('Webhook').first().json || {};\nconst loginParam = String((webhookData.query && webhookData.query.login) || '').trim();\nconst perfilParamRaw = String((webhookData.query && webhookData.query.perfil) || '').trim();\nconst perfilParam = perfilParamRaw.toUpperCase();\n\nfunction formatarData(data) {\n  if (!data) return '';\n  const d = new Date(data);\n  if (isNaN(d)) return data;\n  return d.toLocaleDateString('pt-BR');\n}\n\nif (!loginParam) {\n  return [{\n    json: {\n      html: `\n<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta http-equiv=\"refresh\" content=\"0;url=/webhook/login\">\n  <title>Redirecionando...</title>\n</head>\n<body>\n  Redirecionando para o login...\n</body>\n</html>`\n    }\n  }];\n}\n\nconst menuCadastroSistema = (perfilParam === 'ADMIN' || perfilParam === 'ADMINISTRADOR')\n  ? `<a href=\"#\" class=\"menu-link\">Cadastro do sistema</a>`\n  : '';\n\nconst menuPerfilInfo = perfilParamRaw || 'SEM PERFIL';\n\nconst htmlAniversariantes = aniversariantes.length\n  ? aniversariantes.map(a => `\n      <tr>\n        <td>${a.dia_aniversario}</td>\n        <td>${a.nome_completo}</td>\n        <td>${formatarData(a.data_nascimento)}</td>\n        <td>${a.nucleo_lotacao || ''}</td>\n        <td>${a.cargo || ''}</td>\n      </tr>\n    `).join('')\n  : `<tr><td colspan=\"5\">Nenhum aniversariante neste mês.</td></tr>`;\n\nconst htmlServidores = servidores.length\n  ? servidores.map(s => `\n      <tr>\n        <td>${s.cpf}</td>\n        <td>${s.nome_completo}</td>\n        <td>${formatarData(s.data_nascimento)}</td>\n        <td>${s.nucleo_lotacao || ''}</td>\n        <td>${s.cargo || ''}</td>\n        <td><span class=\"status-badge\">${s.status || ''}</span></td>\n      </tr>\n    `).join('')\n  : `<tr><td colspan=\"6\">Nenhum servidor cadastrado.</td></tr>`;\n\nreturn [{\n  json: {\n    html: `\n<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Dashboard de Servidores</title>\n  <style>\n    :root{\n      --bg:#f4f7fb;\n      --panel:#ffffff;\n      --text:#18324b;\n      --muted:#5d7387;\n      --line:#d9e2ea;\n      --accent:#1f4e79;\n      --accent2:#2f6ea6;\n      --shadow:0 10px 28px rgba(20,40,70,.08);\n      --radius:14px;\n    }\n    *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}\n    body{\n      margin:0;\n      background:var(--bg);\n      color:var(--text);\n    }\n    .top{\n      background:linear-gradient(135deg,var(--accent),var(--accent2));\n      color:#fff;\n      padding:22px 28px;\n    }\n    .top h1{\n      margin:0;\n      font-size:28px;\n    }\n    .top p{\n      margin:8px 0 0;\n      opacity:.92;\n    }\n    .layout{\n      display:grid;\n      grid-template-columns:260px 1fr;\n      min-height:calc(100vh - 94px);\n    }\n    .sidebar{\n      background:#eef3f8;\n      border-right:1px solid var(--line);\n      padding:18px;\n    }\n    .menu-title{\n      font-size:12px;\n      text-transform:uppercase;\n      letter-spacing:.08em;\n      color:var(--muted);\n      margin:6px 0 12px;\n    }\n    .menu{\n      display:flex;\n      flex-direction:column;\n      gap:8px;\n    }\n    .menu-link{\n      display:block;\n      text-decoration:none;\n      color:var(--text);\n      padding:12px 14px;\n      border-radius:10px;\n      background:#fff;\n      border:1px solid var(--line);\n      font-weight:700;\n    }\n    .menu-link.ativo{\n      background:var(--accent);\n      color:#fff;\n      border-color:var(--accent);\n    }\n    .perfil-box{\n      margin-top:18px;\n      padding:14px;\n      background:#fff;\n      border:1px solid var(--line);\n      border-radius:12px;\n      box-shadow:var(--shadow);\n    }\n    .perfil-box .rotulo{\n      font-size:12px;\n      color:var(--muted);\n      margin-bottom:6px;\n    }\n    .perfil-box .valor{\n      font-weight:700;\n    }\n    .main{\n      padding:20px;\n    }\n    .meta{\n      display:flex;\n      gap:12px;\n      flex-wrap:wrap;\n      margin:0 0 18px;\n    }\n    .tag{\n      background:#fff;\n      border:1px solid var(--line);\n      padding:10px 14px;\n      border-radius:999px;\n      color:var(--muted);\n      box-shadow:var(--shadow);\n    }\n    .toolbar{\n      display:flex;\n      justify-content:space-between;\n      align-items:center;\n      gap:12px;\n      margin-bottom:18px;\n      flex-wrap:wrap;\n    }\n    .btn{\n      border:none;\n      background:var(--accent);\n      color:#fff;\n      padding:12px 16px;\n      border-radius:10px;\n      font-weight:700;\n      cursor:pointer;\n    }\n    .grid{\n      display:grid;\n      grid-template-columns:repeat(12,1fr);\n      gap:16px;\n    }\n    .card{\n      background:var(--panel);\n      border:1px solid var(--line);\n      border-radius:var(--radius);\n      box-shadow:var(--shadow);\n    }\n    .kpi{\n      grid-column:span 4;\n      padding:18px;\n    }\n    .kpi .l{\n      font-size:13px;\n      color:var(--muted);\n    }\n    .kpi .v{\n      font-size:34px;\n      font-weight:700;\n      margin-top:8px;\n    }\n    .full{\n      grid-column:span 12;\n      padding:18px;\n    }\n    h2{\n      margin:0 0 14px;\n      font-size:18px;\n    }\n    .tableWrap{\n      overflow:auto;\n      border-radius:12px;\n      border:1px solid var(--line);\n    }\n    table{\n      width:100%;\n      border-collapse:collapse;\n      min-width:860px;\n      background:#fff;\n    }\n    th,td{\n      padding:12px 10px;\n      border-bottom:1px solid var(--line);\n      text-align:left;\n      font-size:14px;\n    }\n    th{\n      background:#f0f5fa;\n      color:#35526d;\n    }\n    .status-badge{\n      display:inline-block;\n      padding:6px 10px;\n      border-radius:999px;\n      font-size:12px;\n      font-weight:700;\n      background:#eaf1ff;\n      color:#365ca8;\n    }\n    @media (max-width:1000px){\n      .layout{\n        grid-template-columns:1fr;\n      }\n      .sidebar{\n        border-right:none;\n        border-bottom:1px solid var(--line);\n      }\n      .kpi{\n        grid-column:span 12;\n      }\n    }\n  </style>\n  <script>\n    function logout() {\n      window.location.replace('/webhook/login');\n    }\n  </script>\n</head>\n<body>\n  <div class=\"top\">\n    <h1>Painel de Servidores</h1>\n    <p>Modelo institucional, com menu lateral por perfil.</p>\n  </div>\n\n  <div class=\"layout\">\n    <aside class=\"sidebar\">\n      <div class=\"menu-title\">Menu principal</div>\n      <nav class=\"menu\">\n        <a href=\"#\" class=\"menu-link ativo\">Dashboard</a>\n        <a href=\"#\" class=\"menu-link\">Cadastro de servidores</a>\n        ${menuCadastroSistema}\n      </nav>\n\n      <div class=\"perfil-box\">\n        <div class=\"rotulo\">Usuário</div>\n        <div class=\"valor\">${loginParam}</div>\n        <div class=\"rotulo\" style=\"margin-top:10px;\">Perfil</div>\n        <div class=\"valor\">${menuPerfilInfo}</div>\n      </div>\n    </aside>\n\n    <main class=\"main\">\n      <div class=\"toolbar\">\n        <div class=\"meta\">\n          <div class=\"tag\">Usuário: ${loginParam}</div>\n          <div class=\"tag\">Perfil: ${menuPerfilInfo}</div>\n          <div class=\"tag\">Status do sistema: online</div>\n        </div>\n        <button class=\"btn\" onclick=\"logout()\">Sair</button>\n      </div>\n\n      <div class=\"grid\">\n        <div class=\"card kpi\">\n          <div class=\"l\">Total de servidores</div>\n          <div class=\"v\">${total}</div>\n        </div>\n\n        <div class=\"card kpi\">\n          <div class=\"l\">Aniversariantes do mês</div>\n          <div class=\"v\">${aniversariantes.length}</div>\n        </div>\n\n        <div class=\"card kpi\">\n          <div class=\"l\">Perfil em uso</div>\n          <div class=\"v\" style=\"font-size:24px;\">${menuPerfilInfo}</div>\n        </div>\n\n        <div class=\"card full\">\n          <h2>Aniversariantes do mês</h2>\n          <div class=\"tableWrap\">\n            <table>\n              <thead>\n                <tr>\n                  <th>Dia</th>\n                  <th>Nome</th>\n                  <th>Data de nascimento</th>\n                  <th>Núcleo</th>\n                  <th>Cargo</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${htmlAniversariantes}\n              </tbody>\n            </table>\n          </div>\n        </div>\n\n        <div class=\"card full\">\n          <h2>Lista de servidores</h2>\n          <div class=\"tableWrap\">\n            <table>\n              <thead>\n                <tr>\n                  <th>CPF</th>\n                  <th>Nome</th>\n                  <th>Data de nascimento</th>\n                  <th>Núcleo</th>\n                  <th>Cargo</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${htmlServidores}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n    </main>\n  </div>\n</body>\n</html>`\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2816,
+        224
+      ],
+      "id": "41fddbf5-7526-4598-9e0e-3028015fed35",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3024,
+        224
+      ],
+      "id": "1b0da688-186a-4a93-809d-cf726e5f0b74",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Total de Servidores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Total de Servidores": {
+      "main": [
+        [
+          {
+            "node": "Aniversariantes do mês",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aniversariantes do mês": {
+      "main": [
+        [
+          {
+            "node": "Lista de servidores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista de servidores": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "fda8e81f-f059-4def-9cae-15e223382b08",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fd80490af3b30753b8e839300b6072698935d309449181d06802778ea1cd5d3e"
+  },
+  "id": "U1yFasM8xQjrKTJ2xIopb",
+  "tags": []
+}

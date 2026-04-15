@@ -1,0 +1,193 @@
+{
+  "name": "Login_perfil",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "login-usuarios",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b141ffdc-d704-41c4-94e3-886b319ce6e5",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -336,
+        1216
+      ],
+      "webhookId": "7289908a-e836-4eb3-9a19-3410af8e7737"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    u.id,\n    u.nome_completo,\n    u.login,\n    u.senha_hash,\n    u.status,\n    p.nome AS perfil\nFROM public.usuarios_sistema u\nJOIN public.perfis_sistema p\n  ON p.id = u.id_perfil\nWHERE u.login = '{{ (($json.body && $json.body.login) ? $json.body.login : $json.login) ? ((($json.body && $json.body.login) ? $json.body.login : $json.login).toString().trim()) : \"\" }}'\n  AND u.status = 'ATIVO';",
+        "options": {}
+      },
+      "id": "aad7f854-a008-4b91-9693-5ce05fccb9da",
+      "name": "Buscar Usuário",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        1216
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all();\nconst webhookData = $('Webhook').first().json || {};\nconst body = webhookData.body || webhookData;\n\nconst loginInformado = String(body.login || '').trim();\nconst senhaInformada = String(body.senha || '').trim();\n\nif (!loginInformado) {\n  return [{ json: { sucesso: false, mensagem: 'Login não informado' } }];\n}\n\nif (!senhaInformada) {\n  return [{ json: { sucesso: false, mensagem: 'Senha não informada' } }];\n}\n\nif (!rows.length) {\n  return [{ json: { sucesso: false, mensagem: 'Usuário não encontrado' } }];\n}\n\nconst user = rows[0].json;\nconst senhaSalva = String(user.senha_hash || '').trim();\n\nif (senhaInformada !== senhaSalva) {\n  return [{ json: { sucesso: false, mensagem: 'Senha inválida' } }];\n}\n\nreturn [{\n  json: {\n    sucesso: true,\n    mensagem: 'Login realizado com sucesso',\n    usuario: {\n      id: user.id,\n      nome_completo: user.nome_completo,\n      login: user.login,\n      perfil: user.perfil\n    }\n  }\n}];\n"
+      },
+      "id": "d2167a70-18f9-4f83-8088-3f018081cd4a",
+      "name": "Validar Login",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        1216
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.sucesso }}",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61856bb4-c220-4d49-8fdc-aa13327de8b9",
+      "name": "IF Login Válido",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        400,
+        1216
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "37e87d3b-7291-49de-9e54-356af9d17f7b",
+      "name": "Resposta Sucesso",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        656,
+        1136
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 401,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "71176d86-32e6-4bde-9965-f1c1802bfe5e",
+      "name": "Resposta Erro",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        656,
+        1296
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Buscar Usuário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Usuário": {
+      "main": [
+        [
+          {
+            "node": "Validar Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Login": {
+      "main": [
+        [
+          {
+            "node": "IF Login Válido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Login Válido": {
+      "main": [
+        [
+          {
+            "node": "Resposta Sucesso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "6d2018a0-950d-4256-8526-59a109440625",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fd80490af3b30753b8e839300b6072698935d309449181d06802778ea1cd5d3e"
+  },
+  "id": "Cqnt87cMpKWrXtPsQ8d5a",
+  "tags": []
+}

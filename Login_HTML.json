@@ -1,0 +1,70 @@
+{
+  "name": "Login_HTML",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "login",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        1904,
+        480
+      ],
+      "id": "5a8ff492-bdde-4a10-a16e-8943d415c7a2",
+      "name": "Webhook",
+      "webhookId": "aab495c2-451c-4b14-af4f-667bde2b6aba"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Login do Sistema</title>\n  <style>\n    *{box-sizing:border-box}\n    body{\n      margin:0;\n      min-height:100vh;\n      display:flex;\n      align-items:center;\n      justify-content:center;\n      background:linear-gradient(135deg,#0f172a,#1e293b);\n      font-family:Arial,Helvetica,sans-serif;\n      color:#fff;\n      padding:20px;\n    }\n    .card{\n      background:#1e293b;\n      padding:30px;\n      border-radius:16px;\n      width:100%;\n      max-width:360px;\n      box-shadow:0 20px 40px rgba(0,0,0,.3);\n      border:1px solid rgba(255,255,255,.08);\n    }\n    h2{ text-align:center; margin:0 0 20px; }\n    label{\n      display:block;\n      margin:12px 0 6px;\n      font-size:14px;\n      color:#cbd5e1;\n    }\n    input{\n      width:100%;\n      padding:12px;\n      border-radius:10px;\n      border:1px solid rgba(255,255,255,.08);\n      background:#334155;\n      color:#fff;\n      outline:none;\n    }\n    input::placeholder{ color:#94a3b8; }\n    button{\n      width:100%;\n      padding:12px;\n      margin-top:18px;\n      border:none;\n      border-radius:10px;\n      background:#3b82f6;\n      color:#fff;\n      font-weight:bold;\n      cursor:pointer;\n    }\n    button:disabled{ opacity:.7; cursor:not-allowed; }\n    .resultado{\n      margin-top:15px;\n      display:none;\n      font-size:14px;\n      padding:10px 12px;\n      border-radius:10px;\n    }\n    .success{ display:block; background:rgba(34,197,94,.12); color:#22c55e; }\n    .error{ display:block; background:rgba(239,68,68,.12); color:#f87171; }\n  </style>\n</head>\n<body>\n  <div class=\"card\">\n    <h2>Login</h2>\n\n    <form id=\"formLogin\">\n      <label for=\"login\">Login</label>\n      <input type=\"text\" id=\"login\" placeholder=\"Digite seu login\" required>\n\n      <label for=\"senha\">Senha</label>\n      <input type=\"password\" id=\"senha\" placeholder=\"Digite sua senha\" required>\n\n      <button type=\"submit\" id=\"btnEntrar\">Entrar</button>\n    </form>\n\n    <div id=\"resultado\" class=\"resultado\"></div>\n  </div>\n\n<script>\ndocument.getElementById('formLogin').addEventListener('submit', async function(e){\n  e.preventDefault();\n\n  const resultado = document.getElementById('resultado');\n  const btn = document.getElementById('btnEntrar');\n\n  const login = document.getElementById('login').value.trim();\n  const senha = document.getElementById('senha').value.trim();\n\n  resultado.className = 'resultado';\n  resultado.style.display = 'none';\n  resultado.textContent = '';\n\n  btn.disabled = true;\n  btn.textContent = 'Entrando...';\n\n  try {\n    const resp = await fetch('/webhook/login-usuarios', {\n      method: 'POST',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ login, senha })\n    });\n\n    const data = await resp.json().catch(() => ({\n      sucesso:false,\n      mensagem:'Resposta inválida do servidor'\n    }));\n\n    if (data.sucesso) {\n      resultado.className = 'resultado success';\n      resultado.style.display = 'block';\n      resultado.textContent = 'Login realizado com sucesso';\n\n      const perfil = encodeURIComponent((data.usuario && data.usuario.perfil) || '');\n      const loginUsuario = encodeURIComponent((data.usuario && data.usuario.login) || login);\n\n      setTimeout(() => {\n        window.location.href = '/webhook/dashboard?login=' + loginUsuario + '&perfil=' + perfil;\n      }, 500);\n    } else {\n      resultado.className = 'resultado error';\n      resultado.style.display = 'block';\n      resultado.textContent = data.mensagem || 'Falha no login';\n    }\n  } catch (err) {\n    console.error(err);\n    resultado.className = 'resultado error';\n    resultado.style.display = 'block';\n    resultado.textContent = 'Erro ao conectar com o servidor';\n  } finally {\n    btn.disabled = false;\n    btn.textContent = 'Entrar';\n  }\n});\n</script>\n</body>\n</html>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2112,
+        480
+      ],
+      "id": "7d546c14-f5ef-4e11-b86c-10827d274e4d",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "9c1e15cc-3cdb-4557-849b-4f603ecd28f4",
+  "meta": {
+    "instanceId": "fd80490af3b30753b8e839300b6072698935d309449181d06802778ea1cd5d3e"
+  },
+  "id": "63SPht899-qvLGwzN4P-n",
+  "tags": []
+}
