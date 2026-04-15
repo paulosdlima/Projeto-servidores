@@ -1,17 +1,17 @@
 -- ==============================================
 -- Script de criação do banco de dados para o sistema de servidores
--- Estrutura de tabelas, relacionamentos e dados iniciais   
+-- Estrutura de tabelas, relacionamentos e dados iniciais
 -- Autor: [Paulo de Souza Lima]
 -- Data: [2024-04-14]
 -- ==============================================
+
 CREATE DATABASE servidores_db
-WITH 
+WITH
     OWNER = postgres
     ENCODING = 'UTF8'
     LC_COLLATE = 'pt_BR.UTF-8'
     LC_CTYPE = 'pt_BR.UTF-8'
     TEMPLATE = template0;
--- ==============================================
 
 -- =========================================
 -- 1) TABELA DE PERFIS
@@ -129,7 +129,39 @@ CREATE INDEX IF NOT EXISTS idx_usuarios_sistema_perfil
 
 
 -- =========================================
--- 5) TABELA DE SERVIDORES
+-- 5) TABELAS AUXILIARES
+-- =========================================
+CREATE TABLE IF NOT EXISTS public.nucleo_lotacao (
+    id BIGSERIAL PRIMARY KEY,
+    descricao VARCHAR(150) NOT NULL,
+    sigla VARCHAR(50) NOT NULL UNIQUE,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    criado_em TIMESTAMP NOT NULL DEFAULT NOW(),
+    atualizado_em TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_nucleo_lotacao_descricao UNIQUE (descricao)
+);
+
+CREATE INDEX IF NOT EXISTS idx_nucleo_lotacao_descricao
+    ON public.nucleo_lotacao(descricao);
+
+CREATE INDEX IF NOT EXISTS idx_nucleo_lotacao_sigla
+    ON public.nucleo_lotacao(sigla);
+
+CREATE TABLE IF NOT EXISTS public.cargo (
+    id BIGSERIAL PRIMARY KEY,
+    descricao VARCHAR(120) NOT NULL UNIQUE,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    criado_em TIMESTAMP NOT NULL DEFAULT NOW(),
+    atualizado_em TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cargo_descricao
+    ON public.cargo(descricao);
+
+
+-- =========================================
+-- 6) TABELA DE SERVIDORES
 -- =========================================
 CREATE TABLE IF NOT EXISTS public.servidores (
     id BIGSERIAL PRIMARY KEY,
@@ -137,13 +169,14 @@ CREATE TABLE IF NOT EXISTS public.servidores (
     cpf VARCHAR(11) NOT NULL UNIQUE,
     nome_completo VARCHAR(200) NOT NULL,
     data_nascimento DATE NOT NULL,
-    nucleo_lotacao VARCHAR(150) NOT NULL,
+
+    id_nucleo_lotacao BIGINT NOT NULL REFERENCES public.nucleo_lotacao(id),
+    id_cargo BIGINT REFERENCES public.cargo(id),
 
     email VARCHAR(200) UNIQUE,
     contato VARCHAR(20),
 
     sexo VARCHAR(20),
-    cargo VARCHAR(120),
 
     status VARCHAR(20) NOT NULL DEFAULT 'ATIVO',
 
@@ -156,25 +189,21 @@ CREATE TABLE IF NOT EXISTS public.servidores (
     -- =============================
     -- VALIDAÇÕES
     -- =============================
-
     CONSTRAINT chk_servidores_status
     CHECK (status IN ('ATIVO', 'INATIVO', 'AFASTADO', 'LICENCA')),
 
     CONSTRAINT chk_servidores_sexo
     CHECK (sexo IN ('MASCULINO', 'FEMININO', 'OUTRO', 'NAO INFORMADO') OR sexo IS NULL),
 
-    -- CPF só números e 11 dígitos
     CONSTRAINT chk_servidores_cpf
     CHECK (cpf ~ '^[0-9]{11}$'),
 
-    -- Email válido (básico)
     CONSTRAINT chk_servidores_email
     CHECK (
         email IS NULL OR
         email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
     ),
 
-    -- Contato (telefone)
     CONSTRAINT chk_servidores_contato
     CHECK (
         contato IS NULL OR
@@ -191,8 +220,11 @@ CREATE INDEX IF NOT EXISTS idx_servidores_cpf
 CREATE INDEX IF NOT EXISTS idx_servidores_nome
     ON public.servidores(nome_completo);
 
-CREATE INDEX IF NOT EXISTS idx_servidores_nucleo
-    ON public.servidores(nucleo_lotacao);
+CREATE INDEX IF NOT EXISTS idx_servidores_id_nucleo
+    ON public.servidores(id_nucleo_lotacao);
+
+CREATE INDEX IF NOT EXISTS idx_servidores_id_cargo
+    ON public.servidores(id_cargo);
 
 CREATE INDEX IF NOT EXISTS idx_servidores_status
     ON public.servidores(status);
@@ -200,13 +232,12 @@ CREATE INDEX IF NOT EXISTS idx_servidores_status
 CREATE INDEX IF NOT EXISTS idx_servidores_data_nascimento
     ON public.servidores(data_nascimento);
 
--- Índice para email (busca/login)
 CREATE INDEX IF NOT EXISTS idx_servidores_email
     ON public.servidores(email);
 
 
 -- =========================================
--- 6) FUNCAO/TRIGGER PARA atualizado_em
+-- 7) FUNCAO/TRIGGER PARA atualizado_em
 -- =========================================
 CREATE OR REPLACE FUNCTION public.fn_atualiza_timestamp()
 RETURNS TRIGGER AS $$
@@ -222,15 +253,40 @@ BEFORE UPDATE ON public.usuarios_sistema
 FOR EACH ROW
 EXECUTE FUNCTION public.fn_atualiza_timestamp();
 
+DROP TRIGGER IF EXISTS trg_nucleo_lotacao_atualizado_em ON public.nucleo_lotacao;
+CREATE TRIGGER trg_nucleo_lotacao_atualizado_em
+BEFORE UPDATE ON public.nucleo_lotacao
+FOR EACH ROW
+EXECUTE FUNCTION public.fn_atualiza_timestamp();
+
+DROP TRIGGER IF EXISTS trg_cargo_atualizado_em ON public.cargo;
+CREATE TRIGGER trg_cargo_atualizado_em
+BEFORE UPDATE ON public.cargo
+FOR EACH ROW
+EXECUTE FUNCTION public.fn_atualiza_timestamp();
+
 DROP TRIGGER IF EXISTS trg_servidores_atualizado_em ON public.servidores;
 CREATE TRIGGER trg_servidores_atualizado_em
 BEFORE UPDATE ON public.servidores
 FOR EACH ROW
 EXECUTE FUNCTION public.fn_atualiza_timestamp();
 
--- ============================================
--- 7) CRIAR servidores
--- ============================================
+
+-- =========================================
+-- 8) DADOS INICIAIS
+-- =========================================
+INSERT INTO public.nucleo_lotacao (descricao, sigla)
+VALUES
+    ('Núcleo Palmas', 'PAL'),
+    ('Núcleo Araguaína', 'ARA')
+ON CONFLICT (sigla) DO NOTHING;
+
+INSERT INTO public.cargo (descricao)
+VALUES
+    ('Perito Criminal'),
+    ('Assistente Administrativo')
+ON CONFLICT (descricao) DO NOTHING;
+
 INSERT INTO public.usuarios_sistema (
     nome_completo,
     login,
