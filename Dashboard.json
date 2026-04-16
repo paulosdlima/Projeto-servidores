@@ -10,10 +10,10 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        1984,
-        224
+        13680,
+        6704
       ],
-      "id": "49f15f76-0197-4af5-8b77-b223eaa2f391",
+      "id": "4d7481aa-5d98-48f2-8deb-af13f905d63d",
       "name": "Webhook",
       "webhookId": "ae42720d-a5f7-4271-874d-b0109afe8d3f"
     },
@@ -26,11 +26,12 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2192,
-        224
+        13840,
+        6400
       ],
-      "id": "a05dbfe9-717a-4459-a962-c8864bc7656a",
+      "id": "f401155d-75f6-42c6-b0be-85fc6443d52f",
       "name": "Total de Servidores",
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "om8BQ9s0vjzpxvtn",
@@ -41,17 +42,18 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n    id,\n    nome_completo,\n    data_nascimento,\n    nucleo_lotacao,\n    cargo,\n    EXTRACT(DAY FROM data_nascimento) AS dia_aniversario\nFROM public.servidores\nWHERE EXTRACT(MONTH FROM data_nascimento) = EXTRACT(MONTH FROM CURRENT_DATE)\nORDER BY EXTRACT(DAY FROM data_nascimento), nome_completo;",
+        "query": "SELECT\n    s.id,\n    s.nome_completo,\n    s.data_nascimento,\n    nl.descricao AS nucleo_lotacao,\n    c.descricao AS cargo,\n    EXTRACT(DAY FROM s.data_nascimento) AS dia_aniversario\nFROM public.servidores s\nLEFT JOIN public.nucleo_lotacao nl\n    ON nl.id = s.id_nucleo_lotacao\nLEFT JOIN public.cargo c\n    ON c.id = s.id_cargo\nWHERE EXTRACT(MONTH FROM s.data_nascimento) = EXTRACT(MONTH FROM CURRENT_DATE)\nORDER BY EXTRACT(DAY FROM s.data_nascimento), s.nome_completo;",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2400,
-        224
+        15280,
+        6384
       ],
-      "id": "fae5ab54-c3c5-4409-a17d-f4a7d7161160",
+      "id": "41cbc032-435f-49aa-8f84-54b3d07e3910",
       "name": "Aniversariantes do mês",
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "om8BQ9s0vjzpxvtn",
@@ -62,17 +64,18 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n    id,\n    cpf,\n    nome_completo,\n    data_nascimento,\n    nucleo_lotacao,\n    sexo,\n    cargo,\n    status\nFROM public.servidores\nORDER BY nome_completo;",
+        "query": "SELECT\n    s.id,\n    s.cpf,\n    s.nome_completo,\n    s.data_nascimento,\n    s.id_nucleo_lotacao,\n    s.id_cargo,\n    nl.descricao AS nucleo_lotacao,\n    c.descricao AS cargo,\n    s.email,\n    s.contato,\n    s.sexo,\n    s.status\nFROM public.servidores s\nLEFT JOIN public.nucleo_lotacao nl\n    ON nl.id = s.id_nucleo_lotacao\nLEFT JOIN public.cargo c\n    ON c.id = s.id_cargo\nORDER BY s.nome_completo;",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2608,
-        224
+        15072,
+        6384
       ],
-      "id": "25725898-e40c-46fc-a2a1-b940dedbd529",
+      "id": "26c9cd1a-d90a-41eb-b3bd-4f123cf589ca",
       "name": "Lista de servidores",
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "om8BQ9s0vjzpxvtn",
@@ -82,15 +85,15 @@
     },
     {
       "parameters": {
-        "jsCode": "const total = Number($('Total de Servidores').first().json.total_servidores || 0);\nconst aniversariantes = $('Aniversariantes do mês').all().map(i => i.json);\nconst servidores = $('Lista de servidores').all().map(i => i.json);\nconst webhookData = $('Webhook').first().json || {};\nconst loginParam = String((webhookData.query && webhookData.query.login) || '').trim();\nconst perfilParamRaw = String((webhookData.query && webhookData.query.perfil) || '').trim();\nconst perfilParam = perfilParamRaw.toUpperCase();\n\nfunction formatarData(data) {\n  if (!data) return '';\n  const d = new Date(data);\n  if (isNaN(d)) return data;\n  return d.toLocaleDateString('pt-BR');\n}\n\nif (!loginParam) {\n  return [{\n    json: {\n      html: `\n<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta http-equiv=\"refresh\" content=\"0;url=/webhook/login\">\n  <title>Redirecionando...</title>\n</head>\n<body>\n  Redirecionando para o login...\n</body>\n</html>`\n    }\n  }];\n}\n\nconst menuCadastroSistema = (perfilParam === 'ADMIN' || perfilParam === 'ADMINISTRADOR')\n  ? `<a href=\"#\" class=\"menu-link\">Cadastro do sistema</a>`\n  : '';\n\nconst menuPerfilInfo = perfilParamRaw || 'SEM PERFIL';\n\nconst htmlAniversariantes = aniversariantes.length\n  ? aniversariantes.map(a => `\n      <tr>\n        <td>${a.dia_aniversario}</td>\n        <td>${a.nome_completo}</td>\n        <td>${formatarData(a.data_nascimento)}</td>\n        <td>${a.nucleo_lotacao || ''}</td>\n        <td>${a.cargo || ''}</td>\n      </tr>\n    `).join('')\n  : `<tr><td colspan=\"5\">Nenhum aniversariante neste mês.</td></tr>`;\n\nconst htmlServidores = servidores.length\n  ? servidores.map(s => `\n      <tr>\n        <td>${s.cpf}</td>\n        <td>${s.nome_completo}</td>\n        <td>${formatarData(s.data_nascimento)}</td>\n        <td>${s.nucleo_lotacao || ''}</td>\n        <td>${s.cargo || ''}</td>\n        <td><span class=\"status-badge\">${s.status || ''}</span></td>\n      </tr>\n    `).join('')\n  : `<tr><td colspan=\"6\">Nenhum servidor cadastrado.</td></tr>`;\n\nreturn [{\n  json: {\n    html: `\n<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Dashboard de Servidores</title>\n  <style>\n    :root{\n      --bg:#f4f7fb;\n      --panel:#ffffff;\n      --text:#18324b;\n      --muted:#5d7387;\n      --line:#d9e2ea;\n      --accent:#1f4e79;\n      --accent2:#2f6ea6;\n      --shadow:0 10px 28px rgba(20,40,70,.08);\n      --radius:14px;\n    }\n    *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}\n    body{\n      margin:0;\n      background:var(--bg);\n      color:var(--text);\n    }\n    .top{\n      background:linear-gradient(135deg,var(--accent),var(--accent2));\n      color:#fff;\n      padding:22px 28px;\n    }\n    .top h1{\n      margin:0;\n      font-size:28px;\n    }\n    .top p{\n      margin:8px 0 0;\n      opacity:.92;\n    }\n    .layout{\n      display:grid;\n      grid-template-columns:260px 1fr;\n      min-height:calc(100vh - 94px);\n    }\n    .sidebar{\n      background:#eef3f8;\n      border-right:1px solid var(--line);\n      padding:18px;\n    }\n    .menu-title{\n      font-size:12px;\n      text-transform:uppercase;\n      letter-spacing:.08em;\n      color:var(--muted);\n      margin:6px 0 12px;\n    }\n    .menu{\n      display:flex;\n      flex-direction:column;\n      gap:8px;\n    }\n    .menu-link{\n      display:block;\n      text-decoration:none;\n      color:var(--text);\n      padding:12px 14px;\n      border-radius:10px;\n      background:#fff;\n      border:1px solid var(--line);\n      font-weight:700;\n    }\n    .menu-link.ativo{\n      background:var(--accent);\n      color:#fff;\n      border-color:var(--accent);\n    }\n    .perfil-box{\n      margin-top:18px;\n      padding:14px;\n      background:#fff;\n      border:1px solid var(--line);\n      border-radius:12px;\n      box-shadow:var(--shadow);\n    }\n    .perfil-box .rotulo{\n      font-size:12px;\n      color:var(--muted);\n      margin-bottom:6px;\n    }\n    .perfil-box .valor{\n      font-weight:700;\n    }\n    .main{\n      padding:20px;\n    }\n    .meta{\n      display:flex;\n      gap:12px;\n      flex-wrap:wrap;\n      margin:0 0 18px;\n    }\n    .tag{\n      background:#fff;\n      border:1px solid var(--line);\n      padding:10px 14px;\n      border-radius:999px;\n      color:var(--muted);\n      box-shadow:var(--shadow);\n    }\n    .toolbar{\n      display:flex;\n      justify-content:space-between;\n      align-items:center;\n      gap:12px;\n      margin-bottom:18px;\n      flex-wrap:wrap;\n    }\n    .btn{\n      border:none;\n      background:var(--accent);\n      color:#fff;\n      padding:12px 16px;\n      border-radius:10px;\n      font-weight:700;\n      cursor:pointer;\n    }\n    .grid{\n      display:grid;\n      grid-template-columns:repeat(12,1fr);\n      gap:16px;\n    }\n    .card{\n      background:var(--panel);\n      border:1px solid var(--line);\n      border-radius:var(--radius);\n      box-shadow:var(--shadow);\n    }\n    .kpi{\n      grid-column:span 4;\n      padding:18px;\n    }\n    .kpi .l{\n      font-size:13px;\n      color:var(--muted);\n    }\n    .kpi .v{\n      font-size:34px;\n      font-weight:700;\n      margin-top:8px;\n    }\n    .full{\n      grid-column:span 12;\n      padding:18px;\n    }\n    h2{\n      margin:0 0 14px;\n      font-size:18px;\n    }\n    .tableWrap{\n      overflow:auto;\n      border-radius:12px;\n      border:1px solid var(--line);\n    }\n    table{\n      width:100%;\n      border-collapse:collapse;\n      min-width:860px;\n      background:#fff;\n    }\n    th,td{\n      padding:12px 10px;\n      border-bottom:1px solid var(--line);\n      text-align:left;\n      font-size:14px;\n    }\n    th{\n      background:#f0f5fa;\n      color:#35526d;\n    }\n    .status-badge{\n      display:inline-block;\n      padding:6px 10px;\n      border-radius:999px;\n      font-size:12px;\n      font-weight:700;\n      background:#eaf1ff;\n      color:#365ca8;\n    }\n    @media (max-width:1000px){\n      .layout{\n        grid-template-columns:1fr;\n      }\n      .sidebar{\n        border-right:none;\n        border-bottom:1px solid var(--line);\n      }\n      .kpi{\n        grid-column:span 12;\n      }\n    }\n  </style>\n  <script>\n    function logout() {\n      window.location.replace('/webhook/login');\n    }\n  </script>\n</head>\n<body>\n  <div class=\"top\">\n    <h1>Painel de Servidores</h1>\n    <p>Modelo institucional, com menu lateral por perfil.</p>\n  </div>\n\n  <div class=\"layout\">\n    <aside class=\"sidebar\">\n      <div class=\"menu-title\">Menu principal</div>\n      <nav class=\"menu\">\n        <a href=\"#\" class=\"menu-link ativo\">Dashboard</a>\n        <a href=\"#\" class=\"menu-link\">Cadastro de servidores</a>\n        ${menuCadastroSistema}\n      </nav>\n\n      <div class=\"perfil-box\">\n        <div class=\"rotulo\">Usuário</div>\n        <div class=\"valor\">${loginParam}</div>\n        <div class=\"rotulo\" style=\"margin-top:10px;\">Perfil</div>\n        <div class=\"valor\">${menuPerfilInfo}</div>\n      </div>\n    </aside>\n\n    <main class=\"main\">\n      <div class=\"toolbar\">\n        <div class=\"meta\">\n          <div class=\"tag\">Usuário: ${loginParam}</div>\n          <div class=\"tag\">Perfil: ${menuPerfilInfo}</div>\n          <div class=\"tag\">Status do sistema: online</div>\n        </div>\n        <button class=\"btn\" onclick=\"logout()\">Sair</button>\n      </div>\n\n      <div class=\"grid\">\n        <div class=\"card kpi\">\n          <div class=\"l\">Total de servidores</div>\n          <div class=\"v\">${total}</div>\n        </div>\n\n        <div class=\"card kpi\">\n          <div class=\"l\">Aniversariantes do mês</div>\n          <div class=\"v\">${aniversariantes.length}</div>\n        </div>\n\n        <div class=\"card kpi\">\n          <div class=\"l\">Perfil em uso</div>\n          <div class=\"v\" style=\"font-size:24px;\">${menuPerfilInfo}</div>\n        </div>\n\n        <div class=\"card full\">\n          <h2>Aniversariantes do mês</h2>\n          <div class=\"tableWrap\">\n            <table>\n              <thead>\n                <tr>\n                  <th>Dia</th>\n                  <th>Nome</th>\n                  <th>Data de nascimento</th>\n                  <th>Núcleo</th>\n                  <th>Cargo</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${htmlAniversariantes}\n              </tbody>\n            </table>\n          </div>\n        </div>\n\n        <div class=\"card full\">\n          <h2>Lista de servidores</h2>\n          <div class=\"tableWrap\">\n            <table>\n              <thead>\n                <tr>\n                  <th>CPF</th>\n                  <th>Nome</th>\n                  <th>Data de nascimento</th>\n                  <th>Núcleo</th>\n                  <th>Cargo</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${htmlServidores}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n    </main>\n  </div>\n</body>\n</html>`\n  }\n}];\n"
+        "jsCode": "const total = Number($('Total de Servidores').first().json.total_servidores || 0);\n\nconst aniversariantes = $('Aniversariantes do mês')\n  .all()\n  .map(i => i.json || {})\n  .filter(a => a && Object.keys(a).length > 0 && (a.nome_completo || a.data_nascimento || a.dia_aniversario));\n\nconst servidores = $('Lista de servidores')\n  .all()\n  .map(i => i.json || {})\n  .filter(s => s && Object.keys(s).length > 0 && (s.nome_completo || s.cpf || s.status));\n\nconst nucleos = $('Lista de Núcleos')\n  .all()\n  .map(i => i.json || {})\n  .filter(n => n && Object.keys(n).length > 0 && n.id);\n\nconst cargos = $('Lista de Cargos')\n  .all()\n  .map(i => i.json || {})\n  .filter(c => c && Object.keys(c).length > 0 && c.id);\n\nconst perfis = $('Lista de Perfis')\n  .all()\n  .map(i => i.json || {})\n  .filter(p => p && Object.keys(p).length > 0 && p.id);\n\nconst usuariosSistema = $('Lista de Usuários Sistema')\n  .all()\n  .map(i => i.json || {})\n  .filter(u => u && Object.keys(u).length > 0 && u.id);\n\nconst webhookData = $('Webhook').first().json || {};\nconst query = webhookData.query || {};\n\nconst loginParam = String(query.login || '').trim();\nconst perfilParamRaw = String(query.perfil || '').trim();\nconst perfilParam = perfilParamRaw.toUpperCase().trim();\nconst pagina = String(query.pagina || 'dashboard').trim().toLowerCase();\nconst acao = String(query.acao || '').trim().toLowerCase();\nconst entidade = String(query.entidade || '').trim().toLowerCase();\nconst msg = String(query.msg || '').trim().toLowerCase();\n\nconst desenvolvedorNome = 'Paulo Lima';\nconst anoRodape = new Date().getFullYear();\n\nlet permissoes = [];\ntry {\n  permissoes = $('Permissões do Perfil')\n    .all()\n    .map(i => i.json || {})\n    .filter(p => p && p.codigo)\n    .map(p => String(p.codigo).toUpperCase());\n} catch (e) {\n  permissoes = [];\n}\n\nconst isAdmin = perfilParam === 'ADMIN' || perfilParam === 'ADMINISTRADOR';\n\nfunction temPermissao(codigo) {\n  return permissoes.includes(String(codigo).toUpperCase());\n}\n\nfunction pode(codigo) {\n  return isAdmin || temPermissao(codigo);\n}\n\nfunction escapeHtml(valor) {\n  return String(valor ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n}\n\nfunction formatarData(data) {\n  if (!data) return '';\n  const texto = String(data).trim();\n\n  if (/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(texto)) return texto;\n\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(texto)) {\n    const [ano, mes, dia] = texto.split('-');\n    return `${dia}/${mes}/${ano}`;\n  }\n\n  const d = new Date(texto);\n  if (isNaN(d.getTime())) return texto;\n\n  return d.toLocaleDateString('pt-BR');\n}\n\nfunction getStatusBadge(status) {\n  const s = String(status || '').toUpperCase().trim();\n  let classe = 'status-ativo';\n  if (s === 'INATIVO') classe = 'status-inativo';\n  else if (s === 'AFASTADO') classe = 'status-afastado';\n  else if (s === 'LICENCA') classe = 'status-licenca';\n  return `<span class=\"status-badge ${classe}\">${escapeHtml(status || '')}</span>`;\n}\n\nfunction isSelected(a, b) {\n  return String(a ?? '') === String(b ?? '') ? 'selected' : '';\n}\n\nfunction findById(arr, id) {\n  return arr.find(x => String(x.id) === String(id)) || null;\n}\n\nif (!loginParam) {\n  return [{\n    json: {\n      html: `<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta http-equiv=\"refresh\" content=\"0;url=/webhook/login\">\n  <title>Redirecionando...</title>\n</head>\n<body>\n  Redirecionando para o login...\n</body>\n</html>`\n    }\n  }];\n}\n\nconst queryBase = `login=${encodeURIComponent(loginParam)}&perfil=${encodeURIComponent(perfilParamRaw)}`;\nconst urlDashboard = `/webhook/dashboard?pagina=dashboard&${queryBase}`;\nconst urlCadastroServidores = `/webhook/dashboard?pagina=cadastro-servidores&${queryBase}`;\nconst urlCadastroSistema = `/webhook/dashboard?pagina=cadastro-sistema&${queryBase}`;\nconst urlCadastroCargo = `/webhook/dashboard?pagina=cadastro-cargo&${queryBase}`;\nconst urlCadastroNucleo = `/webhook/dashboard?pagina=cadastro-nucleo&${queryBase}`;\n\nconst menuCadastroServidores = pode('CAD_SERVIDOR')\n  ? `<a href=\"${urlCadastroServidores}\" class=\"menu-link ${pagina === 'cadastro-servidores' ? 'ativo' : ''}\"><span class=\"menu-icon\">👥</span><span>Servidores</span></a>`\n  : '';\n\nconst menuCadastroSistema = pode('CAD_USUARIO')\n  ? `<a href=\"${urlCadastroSistema}\" class=\"menu-link ${pagina === 'cadastro-sistema' ? 'ativo' : ''}\"><span class=\"menu-icon\">⚙️</span><span>Administradores</span></a>`\n  : '';\n\nconst menuCadastroCargo = pode('CAD_CARGO')\n  ? `<a href=\"${urlCadastroCargo}\" class=\"menu-link ${pagina === 'cadastro-cargo' ? 'ativo' : ''}\"><span class=\"menu-icon\">🧾</span><span>Cargos</span></a>`\n  : '';\n\nconst menuCadastroNucleo = pode('CAD_NUCLEO')\n  ? `<a href=\"${urlCadastroNucleo}\" class=\"menu-link ${pagina === 'cadastro-nucleo' ? 'ativo' : ''}\"><span class=\"menu-icon\">📍</span><span>Núcleos</span></a>`\n  : '';\n\nconst menuPerfilInfo = perfilParamRaw || 'SEM PERFIL';\n\nconst registroEdicaoServidor = (acao === 'editar' && entidade === 'servidor' && query.id) ? findById(servidores, query.id) : null;\nconst registroEdicaoCargo = (acao === 'editar' && entidade === 'cargo' && query.id) ? findById(cargos, query.id) : null;\nconst registroEdicaoNucleo = (acao === 'editar' && entidade === 'nucleo' && query.id) ? findById(nucleos, query.id) : null;\nconst registroEdicaoUsuario = (acao === 'editar' && entidade === 'usuario' && query.id) ? findById(usuariosSistema, query.id) : null;\n\nconst formServidor = {\n  id: registroEdicaoServidor ? registroEdicaoServidor.id : (query.id || ''),\n  cpf: registroEdicaoServidor ? (registroEdicaoServidor.cpf || '') : (query.cpf || ''),\n  nome_completo: registroEdicaoServidor ? (registroEdicaoServidor.nome_completo || '') : (query.nome_completo || ''),\n  data_nascimento: registroEdicaoServidor ? String(registroEdicaoServidor.data_nascimento || '') : (query.data_nascimento || ''),\n  id_nucleo_lotacao: registroEdicaoServidor ? (registroEdicaoServidor.id_nucleo_lotacao || '') : (query.id_nucleo_lotacao || ''),\n  id_cargo: registroEdicaoServidor ? (registroEdicaoServidor.id_cargo || '') : (query.id_cargo || ''),\n  email: registroEdicaoServidor ? (registroEdicaoServidor.email || '') : (query.email || ''),\n  contato: registroEdicaoServidor ? (registroEdicaoServidor.contato || '') : (query.contato || ''),\n  sexo: registroEdicaoServidor ? (registroEdicaoServidor.sexo || '') : (query.sexo || ''),\n  status: registroEdicaoServidor ? (registroEdicaoServidor.status || 'ATIVO') : (query.status || 'ATIVO')\n};\n\nconst formCargo = {\n  id: registroEdicaoCargo ? registroEdicaoCargo.id : (query.id || ''),\n  descricao: registroEdicaoCargo ? (registroEdicaoCargo.descricao || '') : (query.cargo_descricao || '')\n};\n\nconst formNucleo = {\n  id: registroEdicaoNucleo ? registroEdicaoNucleo.id : (query.id || ''),\n  descricao: registroEdicaoNucleo ? (registroEdicaoNucleo.descricao || '') : (query.nucleo_descricao || ''),\n  sigla: registroEdicaoNucleo ? (registroEdicaoNucleo.sigla || '') : (query.nucleo_sigla || '')\n};\n\nconst formUsuario = {\n  id: registroEdicaoUsuario ? registroEdicaoUsuario.id : (query.id || ''),\n  nome_completo: registroEdicaoUsuario ? (registroEdicaoUsuario.nome_completo || '') : (query.usuario_nome_completo || ''),\n  login: registroEdicaoUsuario ? (registroEdicaoUsuario.login || '') : (query.usuario_login || ''),\n  senha: '',\n  id_perfil: registroEdicaoUsuario ? (registroEdicaoUsuario.id_perfil || '') : (query.usuario_id_perfil || ''),\n  status: registroEdicaoUsuario ? (registroEdicaoUsuario.status || 'ATIVO') : (query.usuario_status || 'ATIVO')\n};\n\nconst sucessoSalvar = msg === 'salvo'\n  ? `<div class=\"alert alert-success\"><span class=\"alert-icon\">✅</span><span>Registro salvo com sucesso.</span></div>`\n  : '';\n\nconst sucessoExcluir = msg === 'excluido'\n  ? `<div class=\"alert alert-success\"><span class=\"alert-icon\">🗑️</span><span>Registro excluído com sucesso.</span></div>`\n  : '';\n\nconst erroAcao = msg === 'erro'\n  ? `<div class=\"alert alert-error\"><span class=\"alert-icon\">⚠️</span><span>Não foi possível concluir a operação. Verifique os campos e tente novamente.</span></div>`\n  : '';\n\nconst htmlAniversariantes = aniversariantes.length\n  ? aniversariantes.map(a => `\n      <tr>\n        <td>${escapeHtml(a.dia_aniversario || '')}</td>\n        <td>${escapeHtml(a.nome_completo || '')}</td>\n        <td>${escapeHtml(formatarData(a.data_nascimento))}</td>\n        <td>${escapeHtml(a.nucleo_lotacao || '')}</td>\n        <td>${escapeHtml(a.cargo || '')}</td>\n      </tr>\n    `).join('')\n  : `<tr><td colspan=\"5\">Nenhum aniversariante neste mês.</td></tr>`;\n\nconst htmlServidores = servidores.length\n  ? servidores.map(s => {\n      const editUrl = `/webhook/dashboard?pagina=cadastro-servidores&acao=editar&entidade=servidor&id=${encodeURIComponent(s.id)}&${queryBase}`;\n      const deleteUrl = `/webhook/dashboard-acao?pagina=cadastro-servidores&acao=excluir&entidade=servidor&id=${encodeURIComponent(s.id)}&${queryBase}`;\n      return `\n      <tr>\n        <td>${escapeHtml(s.cpf || '')}</td>\n        <td>${escapeHtml(s.nome_completo || '')}</td>\n        <td>${escapeHtml(formatarData(s.data_nascimento))}</td>\n        <td>${escapeHtml(s.nucleo_lotacao || '')}</td>\n        <td>${escapeHtml(s.cargo || '')}</td>\n        <td>${getStatusBadge(s.status || '')}</td>\n        <td>\n          <div class=\"acoes\">\n            <a class=\"link-acao editar\" href=\"${editUrl}\">Editar</a>\n            <a class=\"link-acao excluir\" href=\"${deleteUrl}\" onclick=\"return confirm('Deseja excluir este servidor?');\">Excluir</a>\n          </div>\n        </td>\n      </tr>`;\n    }).join('')\n  : `<tr><td colspan=\"7\">Nenhum servidor cadastrado.</td></tr>`;\n\nconst htmlCargos = cargos.length\n  ? cargos.map(c => {\n      const editUrl = `/webhook/dashboard?pagina=cadastro-cargo&acao=editar&entidade=cargo&id=${encodeURIComponent(c.id)}&${queryBase}`;\n      return `<tr>\n        <td>${escapeHtml(c.id)}</td>\n        <td>${escapeHtml(c.descricao || '')}</td>\n        <td><div class=\"acoes\"><a class=\"link-acao editar\" href=\"${editUrl}\">Editar</a></div></td>\n      </tr>`;\n    }).join('')\n  : `<tr><td colspan=\"3\">Nenhum cargo cadastrado.</td></tr>`;\n\nconst htmlNucleos = nucleos.length\n  ? nucleos.map(n => {\n      const editUrl = `/webhook/dashboard?pagina=cadastro-nucleo&acao=editar&entidade=nucleo&id=${encodeURIComponent(n.id)}&${queryBase}`;\n      return `<tr>\n        <td>${escapeHtml(n.id)}</td>\n        <td>${escapeHtml(n.descricao || '')}</td>\n        <td>${escapeHtml(n.sigla || '')}</td>\n        <td><div class=\"acoes\"><a class=\"link-acao editar\" href=\"${editUrl}\">Editar</a></div></td>\n      </tr>`;\n    }).join('')\n  : `<tr><td colspan=\"4\">Nenhum núcleo cadastrado.</td></tr>`;\n\nconst htmlUsuarios = usuariosSistema.length\n  ? usuariosSistema.map(u => {\n      const editUrl = `/webhook/dashboard?pagina=cadastro-sistema&acao=editar&entidade=usuario&id=${encodeURIComponent(u.id)}&${queryBase}`;\n      return `<tr>\n        <td>${escapeHtml(u.nome_completo || '')}</td>\n        <td>${escapeHtml(u.login || '')}</td>\n        <td>${escapeHtml(u.perfil || '')}</td>\n        <td>${getStatusBadge(u.status || '')}</td>\n        <td><div class=\"acoes\"><a class=\"link-acao editar\" href=\"${editUrl}\">Editar</a></div></td>\n      </tr>`;\n    }).join('')\n  : `<tr><td colspan=\"5\">Nenhum usuário cadastrado.</td></tr>`;\n\nconst nucleosOptions = [\n  `<option value=\"\">Selecione...</option>`,\n  ...nucleos.map(n => `<option value=\"${escapeHtml(n.id)}\" ${isSelected(formServidor.id_nucleo_lotacao, n.id)}>${escapeHtml(n.descricao || '')}${n.sigla ? ` (${escapeHtml(n.sigla)})` : ''}</option>`)\n].join('');\n\nconst cargosOptions = [\n  `<option value=\"\">Selecione...</option>`,\n  ...cargos.map(c => `<option value=\"${escapeHtml(c.id)}\" ${isSelected(formServidor.id_cargo, c.id)}>${escapeHtml(c.descricao || '')}</option>`)\n].join('');\n\nconst perfisOptions = [\n  `<option value=\"\">Selecione...</option>`,\n  ...perfis.map(p => `<option value=\"${escapeHtml(p.id)}\" ${isSelected(formUsuario.id_perfil, p.id)}>${escapeHtml(p.nome || '')}</option>`)\n].join('');\n\nconst paginaRestrita =\n  (pagina === 'cadastro-servidores' && !pode('CAD_SERVIDOR')) ||\n  (pagina === 'cadastro-sistema' && !pode('CAD_USUARIO')) ||\n  (pagina === 'cadastro-cargo' && !pode('CAD_CARGO')) ||\n  (pagina === 'cadastro-nucleo' && !pode('CAD_NUCLEO'));\n\nconst tagPermissoes = permissoes.length\n  ? permissoes.join(', ')\n  : (isAdmin ? 'ADMIN (fallback)' : 'nenhuma');\n\nconst hoje = new Date();\nconst diaHoje = hoje.getDate();\n\nconst aniversariantesHoje = aniversariantes.filter(a => {\n  return Number(a.dia_aniversario) === Number(diaHoje);\n});\n\nconst tituloAniversarioHoje = aniversariantesHoje.length === 1\n  ? 'Hoje temos um aniversariante especial!'\n  : 'Hoje temos aniversariantes especiais!';\n\nconst subtituloAniversarioHoje = aniversariantesHoje.length === 1\n  ? 'Vamos celebrar esta data especial 🎉'\n  : 'Vamos celebrar estas datas especiais 🎉';\n\nconst alertaAniversarioHoje = aniversariantesHoje.length\n  ? `\n    <div class=\"card full card-alerta-aniversario\">\n      <div class=\"alerta-aniversario-wrap\">\n        <div class=\"alerta-aniversario-icon\">🎉</div>\n        <div class=\"alerta-aniversario-conteudo\">\n          <div class=\"alerta-aniversario-titulo\">${tituloAniversarioHoje}</div>\n          <div class=\"alerta-aniversario-subtitulo\">${subtituloAniversarioHoje}</div>\n          <div class=\"alerta-aniversario-texto\">\n            ${aniversariantesHoje.map(a => `\n              <span class=\"aniversariante-chip\">\n                🎂 ${escapeHtml(a.nome_completo || '')}\n                ${a.nucleo_lotacao ? `<small class=\"aniversariante-nucleo\">• ${escapeHtml(a.nucleo_lotacao)}</small>` : ''}\n              </span>\n            `).join('')}\n          </div>\n        </div>\n      </div>\n    </div>\n  `\n  : '';\n\nlet conteudoPagina = '';\n\nif (paginaRestrita) {\n  conteudoPagina = `\n    <div class=\"card full\">\n      <h2>Acesso negado</h2>\n      <div class=\"placeholder placeholder-denied\">\n        <div class=\"placeholder-icon\">⛔</div>\n        <div class=\"placeholder-title\">Você não tem permissão para acessar esta área</div>\n        <div class=\"placeholder-text\">Seu perfil não pode acessar esta página.</div>\n        <div class=\"placeholder-actions\">\n          <a class=\"btn-link\" href=\"${urlDashboard}\">Voltar ao dashboard</a>\n        </div>\n      </div>\n    </div>`;\n} else if (pagina === 'cadastro-servidores') {\n  conteudoPagina = `\n    <div class=\"card full\">\n      <h2>Servidores</h2>\n      ${sucessoSalvar}${sucessoExcluir}${erroAcao}\n      <form class=\"form-grid\" method=\"GET\" action=\"/webhook/dashboard-acao\">\n        <input type=\"hidden\" name=\"pagina\" value=\"cadastro-servidores\">\n        <input type=\"hidden\" name=\"acao\" value=\"salvar\">\n        <input type=\"hidden\" name=\"entidade\" value=\"servidor\">\n        <input type=\"hidden\" name=\"login\" value=\"${escapeHtml(loginParam)}\">\n        <input type=\"hidden\" name=\"perfil\" value=\"${escapeHtml(perfilParamRaw)}\">\n        <input type=\"hidden\" name=\"id\" value=\"${escapeHtml(formServidor.id)}\">\n\n        <div class=\"field\"><label>CPF *</label><input type=\"text\" name=\"cpf\" maxlength=\"11\" value=\"${escapeHtml(formServidor.cpf)}\" placeholder=\"Somente números\" required></div>\n        <div class=\"field field-span-2\"><label>Nome completo *</label><input type=\"text\" name=\"nome_completo\" value=\"${escapeHtml(formServidor.nome_completo)}\" required></div>\n        <div class=\"field\"><label>Data de nascimento *</label><input type=\"date\" name=\"data_nascimento\" value=\"${escapeHtml(formServidor.data_nascimento)}\" required></div>\n        <div class=\"field\"><label>Núcleo de lotação *</label><select name=\"id_nucleo_lotacao\" required>${nucleosOptions}</select></div>\n        <div class=\"field\"><label>Cargo</label><select name=\"id_cargo\">${cargosOptions}</select></div>\n        <div class=\"field\"><label>E-mail</label><input type=\"email\" name=\"email\" value=\"${escapeHtml(formServidor.email)}\"></div>\n        <div class=\"field\"><label>Contato</label><input type=\"text\" name=\"contato\" value=\"${escapeHtml(formServidor.contato)}\"></div>\n        <div class=\"field\"><label>Sexo</label><select name=\"sexo\"><option value=\"\">Selecione...</option><option value=\"MASCULINO\" ${isSelected(formServidor.sexo, 'MASCULINO')}>MASCULINO</option><option value=\"FEMININO\" ${isSelected(formServidor.sexo, 'FEMININO')}>FEMININO</option><option value=\"OUTRO\" ${isSelected(formServidor.sexo, 'OUTRO')}>OUTRO</option><option value=\"NAO INFORMADO\" ${isSelected(formServidor.sexo, 'NAO INFORMADO')}>NAO INFORMADO</option></select></div>\n        <div class=\"field\"><label>Status</label><select name=\"status\"><option value=\"ATIVO\" ${isSelected(formServidor.status, 'ATIVO')}>ATIVO</option><option value=\"INATIVO\" ${isSelected(formServidor.status, 'INATIVO')}>INATIVO</option><option value=\"AFASTADO\" ${isSelected(formServidor.status, 'AFASTADO')}>AFASTADO</option><option value=\"LICENCA\" ${isSelected(formServidor.status, 'LICENCA')}>LICENCA</option></select></div>\n        <div class=\"form-actions field-span-2\"><button type=\"submit\" class=\"btn\">${formServidor.id ? 'Atualizar servidor' : 'Salvar servidor'}</button><a class=\"btn-link btn-secondary\" href=\"${urlCadastroServidores}\">Novo cadastro</a></div>\n      </form>\n    </div>\n    <div class=\"card full\">\n      <h2>Servidores cadastrados</h2>\n      <div class=\"tableWrap\">\n        <table>\n          <thead><tr><th>CPF</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th><th>Status</th><th>Ações</th></tr></thead>\n          <tbody>${htmlServidores}</tbody>\n        </table>\n      </div>\n    </div>`;\n} else if (pagina === 'cadastro-cargo') {\n  conteudoPagina = `\n    <div class=\"card full\">\n      <h2>Cargos</h2>\n      ${sucessoSalvar}${erroAcao}\n      <form class=\"form-grid\" method=\"GET\" action=\"/webhook/dashboard-acao\">\n        <input type=\"hidden\" name=\"pagina\" value=\"cadastro-cargo\">\n        <input type=\"hidden\" name=\"acao\" value=\"salvar\">\n        <input type=\"hidden\" name=\"entidade\" value=\"cargo\">\n        <input type=\"hidden\" name=\"login\" value=\"${escapeHtml(loginParam)}\">\n        <input type=\"hidden\" name=\"perfil\" value=\"${escapeHtml(perfilParamRaw)}\">\n        <input type=\"hidden\" name=\"id\" value=\"${escapeHtml(formCargo.id)}\">\n        <div class=\"field field-span-2\"><label>Descrição *</label><input type=\"text\" name=\"cargo_descricao\" value=\"${escapeHtml(formCargo.descricao)}\" required></div>\n        <div class=\"form-actions field-span-2\"><button type=\"submit\" class=\"btn\">${formCargo.id ? 'Atualizar cargo' : 'Salvar cargo'}</button><a class=\"btn-link btn-secondary\" href=\"${urlCadastroCargo}\">Novo cadastro</a></div>\n      </form>\n    </div>\n    <div class=\"card full\">\n      <h2>Cargos cadastrados</h2>\n      <div class=\"tableWrap\">\n        <table>\n          <thead><tr><th>ID</th><th>Descrição</th><th>Ações</th></tr></thead>\n          <tbody>${htmlCargos}</tbody>\n        </table>\n      </div>\n    </div>`;\n} else if (pagina === 'cadastro-nucleo') {\n  conteudoPagina = `\n    <div class=\"card full\">\n      <h2>Núcleos</h2>\n      ${sucessoSalvar}${erroAcao}\n      <form class=\"form-grid\" method=\"GET\" action=\"/webhook/dashboard-acao\">\n        <input type=\"hidden\" name=\"pagina\" value=\"cadastro-nucleo\">\n        <input type=\"hidden\" name=\"acao\" value=\"salvar\">\n        <input type=\"hidden\" name=\"entidade\" value=\"nucleo\">\n        <input type=\"hidden\" name=\"login\" value=\"${escapeHtml(loginParam)}\">\n        <input type=\"hidden\" name=\"perfil\" value=\"${escapeHtml(perfilParamRaw)}\">\n        <input type=\"hidden\" name=\"id\" value=\"${escapeHtml(formNucleo.id)}\">\n        <div class=\"field field-span-2\"><label>Descrição *</label><input type=\"text\" name=\"nucleo_descricao\" value=\"${escapeHtml(formNucleo.descricao)}\" required></div>\n        <div class=\"field\"><label>Sigla *</label><input type=\"text\" name=\"nucleo_sigla\" value=\"${escapeHtml(formNucleo.sigla)}\" required></div>\n        <div class=\"form-actions field-span-2\"><button type=\"submit\" class=\"btn\">${formNucleo.id ? 'Atualizar núcleo' : 'Salvar núcleo'}</button><a class=\"btn-link btn-secondary\" href=\"${urlCadastroNucleo}\">Novo cadastro</a></div>\n      </form>\n    </div>\n    <div class=\"card full\">\n      <h2>Núcleos cadastrados</h2>\n      <div class=\"tableWrap\">\n        <table>\n          <thead><tr><th>ID</th><th>Descrição</th><th>Sigla</th><th>Ações</th></tr></thead>\n          <tbody>${htmlNucleos}</tbody>\n        </table>\n      </div>\n    </div>`;\n} else if (pagina === 'cadastro-sistema') {\n  conteudoPagina = `\n    <div class=\"card full\">\n      <h2>Administradores</h2>\n      ${sucessoSalvar}${erroAcao}\n      <form class=\"form-grid\" method=\"GET\" action=\"/webhook/dashboard-acao\">\n        <input type=\"hidden\" name=\"pagina\" value=\"cadastro-sistema\">\n        <input type=\"hidden\" name=\"acao\" value=\"salvar\">\n        <input type=\"hidden\" name=\"entidade\" value=\"usuario\">\n        <input type=\"hidden\" name=\"login\" value=\"${escapeHtml(loginParam)}\">\n        <input type=\"hidden\" name=\"perfil\" value=\"${escapeHtml(perfilParamRaw)}\">\n        <input type=\"hidden\" name=\"id\" value=\"${escapeHtml(formUsuario.id)}\">\n        <div class=\"field field-span-2\"><label>Nome completo *</label><input type=\"text\" name=\"usuario_nome_completo\" value=\"${escapeHtml(formUsuario.nome_completo)}\" required></div>\n        <div class=\"field\"><label>Login *</label><input type=\"text\" name=\"usuario_login\" value=\"${escapeHtml(formUsuario.login)}\" required></div>\n        <div class=\"field\"><label>Senha ${formUsuario.id ? '' : '*'}</label><input type=\"text\" name=\"usuario_senha\" value=\"\"></div>\n        <div class=\"field\"><label>Perfil *</label><select name=\"usuario_id_perfil\" required>${perfisOptions}</select></div>\n        <div class=\"field\"><label>Status</label><select name=\"usuario_status\"><option value=\"ATIVO\" ${isSelected(formUsuario.status, 'ATIVO')}>ATIVO</option><option value=\"INATIVO\" ${isSelected(formUsuario.status, 'INATIVO')}>INATIVO</option></select></div>\n        <div class=\"form-actions field-span-2\"><button type=\"submit\" class=\"btn\">${formUsuario.id ? 'Atualizar usuário' : 'Salvar usuário'}</button><a class=\"btn-link btn-secondary\" href=\"${urlCadastroSistema}\">Novo cadastro</a></div>\n      </form>\n    </div>\n    <div class=\"card full\">\n      <h2>Usuários do sistema</h2>\n      <div class=\"tableWrap\">\n        <table>\n          <thead><tr><th>Nome</th><th>Login</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>\n          <tbody>${htmlUsuarios}</tbody>\n        </table>\n      </div>\n    </div>`;\n} else {\n  conteudoPagina = `\n    ${alertaAniversarioHoje}\n    <div class=\"grid\">\n      <div class=\"card kpi\">\n        <div class=\"kpi-head\"><span class=\"kpi-icon\">👤</span><span class=\"l\">Total de servidores</span></div>\n        <div class=\"v\">${total}</div>\n      </div>\n      <div class=\"card kpi\">\n        <div class=\"kpi-head\"><span class=\"kpi-icon\">🎂</span><span class=\"l\">Aniversariantes do mês</span></div>\n        <div class=\"v\">${aniversariantes.length}</div>\n      </div>\n      <div class=\"card kpi\">\n        <div class=\"kpi-head\"><span class=\"kpi-icon\">🛡️</span><span class=\"l\">Perfil em uso</span></div>\n        <div class=\"v\" style=\"font-size:24px;\">${escapeHtml(menuPerfilInfo)}</div>\n      </div>\n\n      <div class=\"card full\">\n        <h2>Aniversariantes do mês</h2>\n        <div class=\"tableWrap\">\n          <table>\n            <thead><tr><th>Dia</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th></tr></thead>\n            <tbody>${htmlAniversariantes}</tbody>\n          </table>\n        </div>\n      </div>\n\n      <div class=\"card full\">\n        <h2>🔎 Busca de servidores</h2>\n\n        <div class=\"busca-filtros\">\n          <input\n            type=\"text\"\n            id=\"filtroServidores\"\n            class=\"input-busca\"\n            placeholder=\"Digite CPF, nome, núcleo, cargo ou status...\"\n            onkeyup=\"filtrarServidores()\"\n          >\n\n          <select id=\"filtroNucleo\" class=\"input-busca select-busca\" onchange=\"filtrarServidores()\">\n            <option value=\"\">Todos os núcleos</option>\n            ${[...new Set(\n              servidores\n                .map(s => String(s.nucleo_lotacao || '').trim())\n                .filter(Boolean)\n            )]\n              .sort((a, b) => a.localeCompare(b, 'pt-BR'))\n              .map(n => `<option value=\"${escapeHtml(n)}\">${escapeHtml(n)}</option>`)\n              .join('')}\n          </select>\n\n          <select id=\"filtroStatus\" class=\"input-busca select-busca\" onchange=\"filtrarServidores()\">\n            <option value=\"\">Todos os status</option>\n            <option value=\"ATIVO\">ATIVO</option>\n            <option value=\"INATIVO\">INATIVO</option>\n            <option value=\"AFASTADO\">AFASTADO</option>\n            <option value=\"LICENCA\">LICENCA</option>\n          </select>\n\n          <button type=\"button\" class=\"btn btn-secondary\" onclick=\"limparFiltrosServidores()\">Limpar</button>\n        </div>\n\n        <div class=\"resultado-busca\" id=\"resultadoBuscaServidores\">\n          Exibindo ${servidores.length} registro(s)\n        </div>\n\n        <div class=\"tableWrap\">\n          <table id=\"tabelaServidores\">\n            <thead>\n              <tr>\n                <th>CPF</th>\n                <th>Nome</th>\n                <th>Data de nascimento</th>\n                <th>Núcleo</th>\n                <th>Cargo</th>\n                <th>Status</th>\n              </tr>\n            </thead>\n            <tbody>\n              ${servidores.length ? servidores.map(s => `\n                <tr>\n                  <td>${escapeHtml(s.cpf || '')}</td>\n                  <td>${escapeHtml(s.nome_completo || '')}</td>\n                  <td>${escapeHtml(formatarData(s.data_nascimento))}</td>\n                  <td>${escapeHtml(s.nucleo_lotacao || '')}</td>\n                  <td>${escapeHtml(s.cargo || '')}</td>\n                  <td data-status=\"${escapeHtml(String(s.status || '').toUpperCase())}\">\n                    ${getStatusBadge(s.status || '')}\n                  </td>\n                </tr>`).join('') : `<tr><td colspan=\"6\">Nenhum servidor cadastrado.</td></tr>`}\n            </tbody>\n          </table>\n        </div>\n      </div>\n    </div>`;\n}\n\nreturn [{\n  json: {\n    html: `<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>IC - Celebra</title>\n  <style>\n    :root{\n      --bg:#f2f5f9;\n      --panel:#ffffff;\n      --text:#18324b;\n      --muted:#5d7387;\n      --line:#d7e0ea;\n      --accent:#1f4e79;\n      --accent2:#2f6ea6;\n      --accentSoft:#eaf3fb;\n      --shadow:0 10px 28px rgba(20,40,70,.08);\n      --shadowHover:0 14px 30px rgba(20,40,70,.14);\n      --radius:16px;\n      --ok-bg:#e8f7ee;\n      --ok-text:#1f7a45;\n      --warn-bg:#fff4e5;\n      --warn-text:#a15c00;\n      --info-bg:#eef3ff;\n      --info-text:#365ca8;\n      --danger-bg:#fdecec;\n      --danger-text:#b42318;\n      --error-bg:#fff3f3;\n      --error-line:#efc5c5;\n      --success-bg:#eefbf3;\n      --success-line:#bde7cb;\n    }\n\n    *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}\n    body{margin:0;background:var(--bg);color:var(--text);}\n\n    .top{\n      background:linear-gradient(135deg,var(--accent),var(--accent2));\n      color:#fff;\n      padding:22px 28px;\n      box-shadow:0 8px 20px rgba(0,0,0,.08);\n    }\n\n    .top h1{margin:0;font-size:28px;}\n    .top p{margin:8px 0 0;opacity:.94;}\n\n    .layout{\n      display:grid;\n      grid-template-columns:260px 1fr;\n      min-height:calc(100vh - 94px);\n    }\n\n    .sidebar{\n      background:#edf3f8;\n      border-right:1px solid var(--line);\n      padding:18px;\n    }\n\n    .menu-title{\n      font-size:12px;\n      text-transform:uppercase;\n      letter-spacing:.08em;\n      color:var(--muted);\n      margin:6px 0 12px;\n    }\n\n    .menu{\n      display:flex;\n      flex-direction:column;\n      gap:10px;\n    }\n\n    .menu-link{\n      display:flex;\n      align-items:center;\n      gap:10px;\n      text-decoration:none;\n      color:var(--text);\n      padding:13px 14px;\n      border-radius:12px;\n      background:#fff;\n      border:1px solid var(--line);\n      font-weight:700;\n      transition:.2s ease;\n      box-shadow:0 3px 10px rgba(0,0,0,.03);\n    }\n\n    .menu-link:hover{\n      transform:translateY(-2px);\n      box-shadow:var(--shadowHover);\n    }\n\n    .menu-link.ativo{\n      background:linear-gradient(135deg,var(--accent),var(--accent2));\n      color:#fff;\n      border-color:transparent;\n    }\n\n    .menu-icon{\n      width:22px;\n      text-align:center;\n      font-size:16px;\n    }\n\n    .perfil-box{\n      margin-top:18px;\n      padding:16px;\n      background:#fff;\n      border:1px solid var(--line);\n      border-radius:14px;\n      box-shadow:var(--shadow);\n    }\n\n    .perfil-box .rotulo{\n      font-size:12px;\n      color:var(--muted);\n      margin-bottom:6px;\n    }\n\n    .perfil-box .valor{\n      font-weight:700;\n      word-break:break-word;\n    }\n\n    .main{padding:20px;}\n\n    .meta{\n      display:flex;\n      gap:12px;\n      flex-wrap:wrap;\n      margin:0 0 18px;\n    }\n\n    .tag{\n      background:#fff;\n      border:1px solid var(--line);\n      padding:10px 14px;\n      border-radius:999px;\n      color:var(--muted);\n      box-shadow:0 4px 10px rgba(0,0,0,.03);\n    }\n\n    .toolbar{\n      display:flex;\n      justify-content:space-between;\n      align-items:center;\n      gap:12px;\n      margin-bottom:18px;\n      flex-wrap:wrap;\n    }\n\n    .btn,.btn-link{\n      border:none;\n      background:linear-gradient(135deg,var(--accent),var(--accent2));\n      color:#fff;\n      padding:12px 16px;\n      border-radius:12px;\n      font-weight:700;\n      cursor:pointer;\n      text-decoration:none;\n      display:inline-block;\n      transition:.2s ease;\n      box-shadow:0 6px 16px rgba(31,78,121,.18);\n    }\n\n    .btn:hover,.btn-link:hover{\n      transform:translateY(-1px);\n      filter:brightness(1.03);\n    }\n\n    .btn-secondary{\n      background:#ffffff;\n      color:var(--text);\n      border:1px solid var(--line);\n      box-shadow:none;\n    }\n\n    .grid{\n      display:grid;\n      grid-template-columns:repeat(12,1fr);\n      gap:16px;\n    }\n\n    .card{\n      background:var(--panel);\n      border:1px solid var(--line);\n      border-radius:var(--radius);\n      box-shadow:var(--shadow);\n      transition:.2s ease;\n    }\n\n    .card:hover{\n      transform:translateY(-2px);\n      box-shadow:var(--shadowHover);\n    }\n\n    .kpi{\n      grid-column:span 4;\n      padding:18px;\n    }\n\n    .kpi-head{\n      display:flex;\n      align-items:center;\n      gap:10px;\n    }\n\n    .kpi-icon{\n      width:34px;\n      height:34px;\n      display:inline-flex;\n      align-items:center;\n      justify-content:center;\n      border-radius:10px;\n      background:var(--accentSoft);\n      font-size:18px;\n    }\n\n    .kpi .l{font-size:13px;color:var(--muted);}\n    .kpi .v{font-size:34px;font-weight:700;margin-top:10px;word-break:break-word;}\n\n    .full{grid-column:span 12;padding:18px;}\n    h2{margin:0 0 14px;font-size:18px;}\n\n    .tableWrap{\n      overflow:auto;\n      border-radius:14px;\n      border:1px solid var(--line);\n      background:#fff;\n    }\n\n    table{\n      width:100%;\n      border-collapse:collapse;\n      min-width:980px;\n      background:#fff;\n    }\n\n    th,td{\n      padding:12px 10px;\n      border-bottom:1px solid var(--line);\n      text-align:left;\n      font-size:14px;\n      vertical-align:middle;\n    }\n\n    th{\n      background:#f4f8fc;\n      color:#35526d;\n      position:sticky;\n      top:0;\n      z-index:1;\n    }\n\n    .status-badge{\n      display:inline-block;\n      padding:6px 10px;\n      border-radius:999px;\n      font-size:12px;\n      font-weight:700;\n    }\n\n    .status-ativo{background:var(--ok-bg);color:var(--ok-text);}\n    .status-inativo{background:var(--danger-bg);color:var(--danger-text);}\n    .status-afastado{background:var(--warn-bg);color:var(--warn-text);}\n    .status-licenca{background:var(--info-bg);color:var(--info-text);}\n\n    .placeholder{\n      border:1px dashed var(--line);\n      border-radius:14px;\n      padding:36px 22px;\n      text-align:center;\n      background:linear-gradient(180deg, #fbfdff 0%, #f6f9fc 100%);\n    }\n\n    .placeholder-denied{\n      border-color:#f0c2c2;\n      background:linear-gradient(180deg, #fff9f9 0%, #fff3f3 100%);\n    }\n\n    .placeholder-icon{font-size:42px;margin-bottom:10px;}\n    .placeholder-title{font-size:22px;font-weight:700;margin-bottom:8px;}\n    .placeholder-text{color:var(--muted);line-height:1.6;margin-bottom:18px;}\n    .placeholder-actions{margin-top:8px;}\n\n    .alert{\n      display:flex;\n      align-items:center;\n      gap:10px;\n      padding:14px 16px;\n      border-radius:14px;\n      margin-bottom:16px;\n      font-size:14px;\n      border:1px solid transparent;\n    }\n\n    .alert-icon{font-size:18px;}\n\n    .alert-success{\n      background:var(--success-bg);\n      border-color:var(--success-line);\n      color:#226642;\n    }\n\n    .alert-error{\n      background:var(--error-bg);\n      border-color:var(--error-line);\n      color:#9b2c2c;\n    }\n\n    .form-grid{\n      display:grid;\n      grid-template-columns:repeat(2, minmax(220px, 1fr));\n      gap:16px;\n    }\n\n    .field{\n      display:flex;\n      flex-direction:column;\n      gap:8px;\n    }\n\n    .field label{\n      font-size:13px;\n      color:var(--muted);\n      font-weight:700;\n    }\n\n    .field input,.field select{\n      width:100%;\n      border:1px solid var(--line);\n      border-radius:12px;\n      padding:12px 14px;\n      font-size:14px;\n      background:#fff;\n      color:var(--text);\n      transition:.2s ease;\n    }\n\n    .field input:focus,.field select:focus{\n      outline:none;\n      border-color:var(--accent2);\n      box-shadow:0 0 0 4px rgba(47,110,166,.12);\n    }\n\n    .field-span-2{grid-column:span 2;}\n\n    .form-actions{\n      display:flex;\n      gap:10px;\n      flex-wrap:wrap;\n      align-items:center;\n      margin-top:4px;\n    }\n\n    .acoes{\n      display:flex;\n      gap:8px;\n      flex-wrap:wrap;\n    }\n\n    .link-acao{\n      padding:7px 10px;\n      border-radius:10px;\n      text-decoration:none;\n      font-size:12px;\n      font-weight:700;\n      display:inline-block;\n      transition:.2s ease;\n    }\n\n    .link-acao:hover{\n      transform:translateY(-1px);\n    }\n\n    .link-acao.editar{background:#eef3ff;color:#365ca8;}\n    .link-acao.excluir{background:#fdecec;color:#b42318;}\n\n    .card-alerta-aniversario{\n      margin-bottom:16px;\n      border:1px solid #ffd8a8;\n      background:linear-gradient(135deg, #fff8ef 0%, #fff3df 100%);\n      animation:pulseBirthday 1.8s infinite;\n    }\n\n    .alerta-aniversario-wrap{\n      display:flex;\n      align-items:center;\n      gap:16px;\n      padding:18px 20px;\n    }\n\n    .alerta-aniversario-icon{\n      width:58px;\n      height:58px;\n      min-width:58px;\n      border-radius:16px;\n      display:flex;\n      align-items:center;\n      justify-content:center;\n      font-size:28px;\n      background:#ffffff;\n      box-shadow:0 6px 18px rgba(0,0,0,.08);\n    }\n\n    .alerta-aniversario-conteudo{\n      display:flex;\n      flex-direction:column;\n      gap:6px;\n    }\n\n    .alerta-aniversario-titulo{\n      font-size:20px;\n      font-weight:700;\n      color:#8a4b00;\n    }\n\n    .alerta-aniversario-subtitulo{\n      font-size:14px;\n      color:#9a6110;\n    }\n\n    .alerta-aniversario-texto{\n      display:flex;\n      flex-wrap:wrap;\n      gap:8px;\n      margin-top:6px;\n    }\n\n    .aniversariante-chip{\n      display:inline-flex;\n      align-items:center;\n      gap:6px;\n      padding:8px 12px;\n      border-radius:999px;\n      background:#ffffff;\n      border:1px solid #ffd8a8;\n      color:#7a4a00;\n      font-weight:700;\n      box-shadow:0 4px 10px rgba(0,0,0,.04);\n      flex-wrap:wrap;\n    }\n\n    .aniversariante-nucleo{\n      font-size:12px;\n      color:#9a6110;\n      font-weight:600;\n    }\n\n    .busca-filtros{\n      display:flex;\n      gap:12px;\n      flex-wrap:wrap;\n      align-items:center;\n      margin-bottom:14px;\n    }\n\n    .input-busca{\n      width:100%;\n      max-width:420px;\n      border:1px solid var(--line);\n      border-radius:12px;\n      padding:12px 14px;\n      font-size:14px;\n      background:#fff;\n      color:var(--text);\n      transition:.2s ease;\n      box-shadow:0 2px 8px rgba(0,0,0,.03);\n    }\n\n    .select-busca{\n      max-width:240px;\n      cursor:pointer;\n    }\n\n    .input-busca:focus{\n      outline:none;\n      border-color:var(--accent2);\n      box-shadow:0 0 0 4px rgba(47,110,166,.12);\n    }\n\n    .resultado-busca{\n      margin-bottom:12px;\n      font-size:13px;\n      color:var(--muted);\n      font-weight:700;\n    }\n\n    .footer{\n      margin-top:20px;\n      padding:14px 18px;\n      border-top:1px solid var(--line);\n      color:var(--muted);\n      font-size:13px;\n      text-align:center;\n    }\n\n    .footer strong{\n      color:var(--text);\n    }\n\n    @keyframes pulseBirthday{\n      0% { box-shadow:0 0 0 0 rgba(255, 170, 0, 0.25); }\n      70% { box-shadow:0 0 0 12px rgba(255, 170, 0, 0); }\n      100% { box-shadow:0 0 0 0 rgba(255, 170, 0, 0); }\n    }\n\n    @media (max-width:1000px){\n      .layout{grid-template-columns:1fr;}\n      .sidebar{border-right:none;border-bottom:1px solid var(--line);}\n      .kpi{grid-column:span 12;}\n      .form-grid{grid-template-columns:1fr;}\n      .field-span-2{grid-column:span 1;}\n      table{min-width:860px;}\n      .alerta-aniversario-wrap{align-items:flex-start;flex-direction:column;}\n    }\n  </style>\n  <script>\n    function logout() {\n      window.location.replace('/webhook/login');\n    }\n\n    function filtrarServidores() {\n      const inputTexto = document.getElementById('filtroServidores');\n      const inputNucleo = document.getElementById('filtroNucleo');\n      const inputStatus = document.getElementById('filtroStatus');\n      const tabela = document.getElementById('tabelaServidores');\n\n      if (!tabela) return;\n\n      const tbody = tabela.getElementsByTagName('tbody')[0];\n      if (!tbody) return;\n\n      const linhas = tbody.getElementsByTagName('tr');\n\n      const filtroTexto = (inputTexto?.value || '').toLowerCase().trim();\n      const filtroNucleo = (inputNucleo?.value || '').toLowerCase().trim();\n      const filtroStatus = (inputStatus?.value || '').toUpperCase().trim();\n\n      let visiveis = 0;\n      let existeLinhaDados = false;\n\n      for (let i = 0; i < linhas.length; i++) {\n        const colunas = linhas[i].getElementsByTagName('td');\n\n        if (colunas.length < 6) {\n          continue;\n        }\n\n        const textoLinha = (linhas[i].innerText || '').toLowerCase();\n        const nucleo = (colunas[3]?.innerText || '').toLowerCase().trim();\n        const status = (\n          colunas[5]?.getAttribute('data-status') ||\n          colunas[5]?.innerText ||\n          ''\n        ).toUpperCase().trim();\n\n        const atendeTexto = !filtroTexto || textoLinha.includes(filtroTexto);\n        const atendeNucleo = !filtroNucleo || nucleo === filtroNucleo;\n        const atendeStatus = !filtroStatus || status.includes(filtroStatus);\n\n        const mostrar = atendeTexto && atendeNucleo && atendeStatus;\n\n        linhas[i].style.display = mostrar ? '' : 'none';\n\n        existeLinhaDados = true;\n        if (mostrar) visiveis++;\n      }\n\n      const resultado = document.getElementById('resultadoBuscaServidores');\n      if (resultado) {\n        if (!existeLinhaDados) {\n          resultado.textContent = 'Nenhum registro disponível';\n        } else {\n          resultado.textContent = 'Exibindo ' + visiveis + ' registro(s)';\n        }\n      }\n    }\n\n    function limparFiltrosServidores() {\n      const inputTexto = document.getElementById('filtroServidores');\n      const inputNucleo = document.getElementById('filtroNucleo');\n      const inputStatus = document.getElementById('filtroStatus');\n\n      if (inputTexto) inputTexto.value = '';\n      if (inputNucleo) inputNucleo.value = '';\n      if (inputStatus) inputStatus.value = '';\n\n      filtrarServidores();\n    }\n\n    document.addEventListener('DOMContentLoaded', function () {\n      filtrarServidores();\n    });\n  </script>\n</head>\n<body>\n  <div class=\"top\">\n    <h1>IC - Celebra</h1>\n    <p>Painel de aniversariantes e servidores do Instituto de Criminalística</p>\n  </div>\n\n  <div class=\"layout\">\n    <aside class=\"sidebar\">\n      <div class=\"menu-title\">Menu principal</div>\n      <nav class=\"menu\">\n        <a href=\"${urlDashboard}\" class=\"menu-link ${pagina === 'dashboard' ? 'ativo' : ''}\"><span class=\"menu-icon\">🏠</span><span>Dashboard</span></a>\n        ${menuCadastroServidores}\n        ${menuCadastroCargo}\n        ${menuCadastroNucleo}\n        ${menuCadastroSistema}\n      </nav>\n\n      <div class=\"perfil-box\">\n        <div class=\"rotulo\">Usuário</div>\n        <div class=\"valor\">${escapeHtml(loginParam)}</div>\n        <div class=\"rotulo\" style=\"margin-top:10px;\">Perfil</div>\n        <div class=\"valor\">${escapeHtml(menuPerfilInfo)}</div>\n      </div>\n    </aside>\n\n    <main class=\"main\">\n      <div class=\"toolbar\">\n        <div class=\"meta\">\n          <div class=\"tag\">Usuário: ${escapeHtml(loginParam)}</div>\n          <div class=\"tag\">Perfil: ${escapeHtml(menuPerfilInfo)}</div>\n          <div class=\"tag\">Página: ${escapeHtml(pagina)}</div>\n          <div class=\"tag\">Permissões: ${escapeHtml(tagPermissoes)}</div>\n          <div class=\"tag\">Status do sistema: online</div>\n        </div>\n        <button class=\"btn\" onclick=\"logout()\">Sair</button>\n      </div>\n\n      ${conteudoPagina}\n\n      <div class=\"footer\">\n        Desenvolvido por <strong>${escapeHtml(desenvolvedorNome)}</strong> • ${anoRodape}\n      </div>\n    </main>\n  </div>\n</body>\n</html>`\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2816,
-        224
+        15488,
+        6560
       ],
-      "id": "41fddbf5-7526-4598-9e0e-3028015fed35",
+      "id": "e9d75141-e56c-4bcf-acc4-ed4cb72bf0a4",
       "name": "Code in JavaScript"
     },
     {
@@ -111,11 +114,121 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        3024,
-        224
+        15680,
+        6384
       ],
-      "id": "1b0da688-186a-4a93-809d-cf726e5f0b74",
+      "id": "797441c9-fe3f-42d9-ba51-524712bdceb4",
       "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    descricao,\n    sigla\nFROM public.nucleo_lotacao\nWHERE ativo = TRUE\nORDER BY descricao;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        14064,
+        6400
+      ],
+      "id": "784346db-8205-48c4-9fc0-32a104257275",
+      "name": "Lista de Núcleos",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    descricao\nFROM public.cargo\nWHERE ativo = TRUE\nORDER BY descricao;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        14288,
+        6400
+      ],
+      "id": "7adcad3f-8fa9-472c-acb3-a80e4f954717",
+      "name": "Lista de Cargos",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, nome, descricao FROM public.perfis_sistema ORDER BY nome;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        14704,
+        6272
+      ],
+      "id": "852fef1d-68da-403b-bd92-eb864b9296bc",
+      "name": "Lista de Perfis",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    u.id,\n    u.nome_completo,\n    u.login,\n    u.id_perfil,\n    p.nome AS perfil,\n    u.status\nFROM public.usuarios_sistema u\nLEFT JOIN public.perfis_sistema p\n    ON p.id = u.id_perfil\nORDER BY u.nome_completo;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        14880,
+        6384
+      ],
+      "id": "2a4c3c42-58a3-4354-8375-3425133a46bb",
+      "name": "Lista de Usuários Sistema",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    pm.codigo\nFROM public.perfis_sistema p\nJOIN public.perfil_permissao pp ON pp.id_perfil = p.id\nJOIN public.permissoes pm ON pm.id = pp.id_permissao\nWHERE UPPER(p.nome) = UPPER('{{ $json.query.perfil }}')",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        14496,
+        6400
+      ],
+      "id": "b44d2c86-ee8a-44ec-8ac3-5150ab966f9b",
+      "name": "Permissões do Perfil",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -135,7 +248,7 @@
       "main": [
         [
           {
-            "node": "Aniversariantes do mês",
+            "node": "Lista de Núcleos",
             "type": "main",
             "index": 0
           }
@@ -146,7 +259,7 @@
       "main": [
         [
           {
-            "node": "Lista de servidores",
+            "node": "Code in JavaScript",
             "type": "main",
             "index": 0
           }
@@ -157,7 +270,7 @@
       "main": [
         [
           {
-            "node": "Code in JavaScript",
+            "node": "Aniversariantes do mês",
             "type": "main",
             "index": 0
           }
@@ -174,6 +287,61 @@
           }
         ]
       ]
+    },
+    "Lista de Núcleos": {
+      "main": [
+        [
+          {
+            "node": "Lista de Cargos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista de Cargos": {
+      "main": [
+        [
+          {
+            "node": "Permissões do Perfil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista de Perfis": {
+      "main": [
+        [
+          {
+            "node": "Lista de Usuários Sistema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista de Usuários Sistema": {
+      "main": [
+        [
+          {
+            "node": "Lista de servidores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Permissões do Perfil": {
+      "main": [
+        [
+          {
+            "node": "Lista de Perfis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -181,7 +349,7 @@
     "executionOrder": "v1",
     "availableInMCP": false
   },
-  "versionId": "fda8e81f-f059-4def-9cae-15e223382b08",
+  "versionId": "4198cf16-cc84-4c52-96f8-7a61ab186b67",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "fd80490af3b30753b8e839300b6072698935d309449181d06802778ea1cd5d3e"

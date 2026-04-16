@@ -1,0 +1,127 @@
+{
+  "name": "Dashboard _Ações",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "dashboard-acao",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        1552,
+        256
+      ],
+      "id": "550768ed-078b-4a01-97b5-00949f73fa1c",
+      "name": "Webhook Ação",
+      "webhookId": "3098eb5a-9f4e-476e-af26-8c2dbbd36b20"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH dados AS (\n    SELECT\n        NULLIF(TRIM(COALESCE('{{ $json.query.acao || \"\" }}', '')), '') AS acao,\n        NULLIF(TRIM(COALESCE('{{ $json.query.entidade || \"\" }}', '')), '') AS entidade,\n        UPPER(TRIM(COALESCE('{{ $json.query.perfil || \"\" }}', ''))) AS perfil,\n\n        CASE WHEN NULLIF(TRIM(COALESCE('{{ $json.query.id || \"\" }}', '')), '') IS NULL THEN NULL ELSE '{{ $json.query.id || \"\" }}'::BIGINT END AS id,\n\n        NULLIF(REGEXP_REPLACE(COALESCE('{{ $json.query.cpf || \"\" }}', ''), '[^0-9]', '', 'g'), '') AS cpf,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.nome_completo || \"\").replace(/'/g, \"''\") }}', '')), '') AS nome_completo,\n        CASE WHEN NULLIF(TRIM(COALESCE('{{ $json.query.data_nascimento || \"\" }}', '')), '') IS NULL THEN NULL ELSE '{{ $json.query.data_nascimento || \"\" }}'::DATE END AS data_nascimento,\n        CASE WHEN NULLIF(TRIM(COALESCE('{{ $json.query.id_nucleo_lotacao || \"\" }}', '')), '') IS NULL THEN NULL ELSE '{{ $json.query.id_nucleo_lotacao || \"\" }}'::BIGINT END AS id_nucleo_lotacao,\n        CASE WHEN NULLIF(TRIM(COALESCE('{{ $json.query.id_cargo || \"\" }}', '')), '') IS NULL THEN NULL ELSE '{{ $json.query.id_cargo || \"\" }}'::BIGINT END AS id_cargo,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.email || \"\").replace(/'/g, \"''\") }}', '')), '') AS email,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.contato || \"\").replace(/'/g, \"''\") }}', '')), '') AS contato,\n        NULLIF(TRIM(COALESCE('{{ $json.query.sexo || \"\" }}', '')), '') AS sexo,\n        COALESCE(NULLIF(TRIM(COALESCE('{{ $json.query.status || \"\" }}', '')), ''), 'ATIVO') AS status,\n\n        NULLIF(TRIM(COALESCE('{{ ($json.query.cargo_descricao || \"\").replace(/'/g, \"''\") }}', '')), '') AS cargo_descricao,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.nucleo_descricao || \"\").replace(/'/g, \"''\") }}', '')), '') AS nucleo_descricao,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.nucleo_sigla || \"\").replace(/'/g, \"''\") }}', '')), '') AS nucleo_sigla,\n\n        NULLIF(TRIM(COALESCE('{{ ($json.query.usuario_nome_completo || \"\").replace(/'/g, \"''\") }}', '')), '') AS usuario_nome_completo,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.usuario_login || \"\").replace(/'/g, \"''\") }}', '')), '') AS usuario_login,\n        NULLIF(TRIM(COALESCE('{{ ($json.query.usuario_senha || \"\").replace(/'/g, \"''\") }}', '')), '') AS usuario_senha,\n        CASE WHEN NULLIF(TRIM(COALESCE('{{ $json.query.usuario_id_perfil || \"\" }}', '')), '') IS NULL THEN NULL ELSE '{{ $json.query.usuario_id_perfil || \"\" }}'::BIGINT END AS usuario_id_perfil,\n        COALESCE(NULLIF(TRIM(COALESCE('{{ $json.query.usuario_status || \"\" }}', '')), ''), 'ATIVO') AS usuario_status\n),\ndel_servidor AS (\n    DELETE FROM public.servidores s\n    USING dados d\n    WHERE d.acao = 'excluir'\n      AND d.entidade = 'servidor'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NOT NULL\n      AND s.id = d.id\n    RETURNING s.id, 'excluido'::VARCHAR AS resultado\n),\nupd_servidor AS (\n    UPDATE public.servidores s\n    SET\n        cpf = d.cpf,\n        nome_completo = d.nome_completo,\n        data_nascimento = d.data_nascimento,\n        id_nucleo_lotacao = d.id_nucleo_lotacao,\n        id_cargo = d.id_cargo,\n        email = d.email,\n        contato = d.contato,\n        sexo = d.sexo,\n        status = d.status,\n        atualizado_em = NOW()\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'servidor'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NOT NULL\n      AND d.cpf IS NOT NULL\n      AND d.nome_completo IS NOT NULL\n      AND d.data_nascimento IS NOT NULL\n      AND d.id_nucleo_lotacao IS NOT NULL\n      AND s.id = d.id\n    RETURNING s.id, 'salvo'::VARCHAR AS resultado\n),\nins_servidor AS (\n    INSERT INTO public.servidores (cpf, nome_completo, data_nascimento, id_nucleo_lotacao, id_cargo, email, contato, sexo, status)\n    SELECT d.cpf, d.nome_completo, d.data_nascimento, d.id_nucleo_lotacao, d.id_cargo, d.email, d.contato, d.sexo, d.status\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'servidor'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NULL\n      AND d.cpf IS NOT NULL\n      AND d.nome_completo IS NOT NULL\n      AND d.data_nascimento IS NOT NULL\n      AND d.id_nucleo_lotacao IS NOT NULL\n    ON CONFLICT (cpf) DO UPDATE\n    SET\n      nome_completo = EXCLUDED.nome_completo,\n      data_nascimento = EXCLUDED.data_nascimento,\n      id_nucleo_lotacao = EXCLUDED.id_nucleo_lotacao,\n      id_cargo = EXCLUDED.id_cargo,\n      email = EXCLUDED.email,\n      contato = EXCLUDED.contato,\n      sexo = EXCLUDED.sexo,\n      status = EXCLUDED.status,\n      atualizado_em = NOW()\n    RETURNING id, 'salvo'::VARCHAR AS resultado\n),\nupd_cargo AS (\n    UPDATE public.cargo c\n    SET descricao = d.cargo_descricao, atualizado_em = NOW()\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'cargo'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NOT NULL\n      AND d.cargo_descricao IS NOT NULL\n      AND c.id = d.id\n    RETURNING c.id, 'salvo'::VARCHAR AS resultado\n),\nins_cargo AS (\n    INSERT INTO public.cargo (descricao)\n    SELECT d.cargo_descricao\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'cargo'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NULL\n      AND d.cargo_descricao IS NOT NULL\n    ON CONFLICT (descricao) DO UPDATE\n    SET descricao = EXCLUDED.descricao\n    RETURNING id, 'salvo'::VARCHAR AS resultado\n),\nupd_nucleo AS (\n    UPDATE public.nucleo_lotacao n\n    SET descricao = d.nucleo_descricao, sigla = d.nucleo_sigla, atualizado_em = NOW()\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'nucleo'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NOT NULL\n      AND d.nucleo_descricao IS NOT NULL\n      AND d.nucleo_sigla IS NOT NULL\n      AND n.id = d.id\n    RETURNING n.id, 'salvo'::VARCHAR AS resultado\n),\nins_nucleo AS (\n    INSERT INTO public.nucleo_lotacao (descricao, sigla)\n    SELECT d.nucleo_descricao, d.nucleo_sigla\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'nucleo'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NULL\n      AND d.nucleo_descricao IS NOT NULL\n      AND d.nucleo_sigla IS NOT NULL\n    ON CONFLICT (sigla) DO UPDATE\n    SET descricao = EXCLUDED.descricao\n    RETURNING id, 'salvo'::VARCHAR AS resultado\n),\nupd_usuario AS (\n    UPDATE public.usuarios_sistema u\n    SET\n      nome_completo = d.usuario_nome_completo,\n      login = d.usuario_login,\n      senha_hash = COALESCE(d.usuario_senha, u.senha_hash),\n      id_perfil = d.usuario_id_perfil,\n      status = d.usuario_status,\n      atualizado_em = NOW()\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'usuario'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NOT NULL\n      AND d.usuario_nome_completo IS NOT NULL\n      AND d.usuario_login IS NOT NULL\n      AND d.usuario_id_perfil IS NOT NULL\n      AND u.id = d.id\n    RETURNING u.id, 'salvo'::VARCHAR AS resultado\n),\nins_usuario AS (\n    INSERT INTO public.usuarios_sistema (nome_completo, login, senha_hash, id_perfil, status)\n    SELECT d.usuario_nome_completo, d.usuario_login, d.usuario_senha, d.usuario_id_perfil, d.usuario_status\n    FROM dados d\n    WHERE d.acao = 'salvar'\n      AND d.entidade = 'usuario'\n      AND d.perfil IN ('ADMIN', 'ADMINISTRADOR')\n      AND d.id IS NULL\n      AND d.usuario_nome_completo IS NOT NULL\n      AND d.usuario_login IS NOT NULL\n      AND d.usuario_senha IS NOT NULL\n      AND d.usuario_id_perfil IS NOT NULL\n    ON CONFLICT (login) DO UPDATE\n    SET\n      nome_completo = EXCLUDED.nome_completo,\n      senha_hash = EXCLUDED.senha_hash,\n      id_perfil = EXCLUDED.id_perfil,\n      status = EXCLUDED.status,\n      atualizado_em = NOW()\n    RETURNING id, 'salvo'::VARCHAR AS resultado\n),\nresultado AS (\n    SELECT * FROM del_servidor\n    UNION ALL SELECT * FROM upd_servidor\n    UNION ALL SELECT * FROM ins_servidor\n    UNION ALL SELECT * FROM upd_cargo\n    UNION ALL SELECT * FROM ins_cargo\n    UNION ALL SELECT * FROM upd_nucleo\n    UNION ALL SELECT * FROM ins_nucleo\n    UNION ALL SELECT * FROM upd_usuario\n    UNION ALL SELECT * FROM ins_usuario\n)\nSELECT * FROM resultado\nUNION ALL\nSELECT NULL::BIGINT AS id, NULL::VARCHAR AS resultado\nWHERE NOT EXISTS (SELECT 1 FROM resultado);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1792,
+        256
+      ],
+      "id": "9fa97f54-7abd-4788-ad99-f217f6667bb0",
+      "name": "Executar Ação",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "om8BQ9s0vjzpxvtn",
+          "name": "servidores_db"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Webhook Ação').first().json.query || {};\nconst resultado = $('Executar Ação').first().json || {};\nconst login = encodeURIComponent(String(q.login || '').trim());\nconst perfil = encodeURIComponent(String(q.perfil || '').trim());\nconst pagina = encodeURIComponent(String(q.pagina || 'dashboard').trim());\n\nlet extra = '';\nif (resultado && resultado.resultado === 'salvo') {\n  extra = '&msg=salvo';\n} else if (resultado && resultado.resultado === 'excluido') {\n  extra = '&msg=excluido';\n} else {\n  extra = '&msg=erro';\n}\n\nreturn [{\n  json: {\n    html: `<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta http-equiv=\"refresh\" content=\"0;url=/webhook/dashboard?pagina=${pagina}&login=${login}&perfil=${perfil}${extra}\">\n  <title>Redirecionando...</title>\n</head>\n<body>\n  Redirecionando...\n</body>\n</html>`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        256
+      ],
+      "id": "dcdf46c8-5634-42e5-9ae5-82a03bb16d1a",
+      "name": "Montar Redirect"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2272,
+        256
+      ],
+      "id": "99cb2857-18c5-4dae-8703-41176cb6009e",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Ação": {
+      "main": [
+        [
+          {
+            "node": "Executar Ação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar Ação": {
+      "main": [
+        [
+          {
+            "node": "Montar Redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar Redirect": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "3fba2559-d96d-4910-b5d7-57c5ac8c0398",
+  "meta": {
+    "instanceId": "fd80490af3b30753b8e839300b6072698935d309449181d06802778ea1cd5d3e"
+  },
+  "id": "eoonNWNN0Zw3ibz8Pc3QT",
+  "tags": []
+}

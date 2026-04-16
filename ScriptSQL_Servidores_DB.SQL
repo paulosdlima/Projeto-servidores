@@ -303,3 +303,79 @@ SELECT
 FROM public.perfis_sistema p
 WHERE p.nome = 'ADMIN'
 ON CONFLICT (login) DO NOTHING;
+
+--=========================================
+-- 9) PERFIS
+--=========================================
+CREATE TABLE IF NOT EXISTS public.perfis_sistema (
+    id BIGSERIAL PRIMARY KEY,
+    nome VARCHAR(50) UNIQUE NOT NULL, -- ADMIN, EDITOR, VISUALIZADOR
+    descricao VARCHAR(200)
+);
+
+-- PERMISSÕES (o que pode acessar)
+CREATE TABLE IF NOT EXISTS public.permissoes (
+    id BIGSERIAL PRIMARY KEY,
+    codigo VARCHAR(100) UNIQUE NOT NULL, -- ex: CAD_SERVIDOR
+    descricao VARCHAR(200)
+);
+
+-- RELAÇÃO PERFIL x PERMISSÃO
+CREATE TABLE IF NOT EXISTS public.perfil_permissao (
+    id BIGSERIAL PRIMARY KEY,
+    id_perfil BIGINT REFERENCES public.perfis_sistema(id),
+    id_permissao BIGINT REFERENCES public.permissoes(id),
+    UNIQUE(id_perfil, id_permissao)
+);
+
+--=========================================
+-- 10) INSERÇÃO DE PERMISSÕES E RELACIONAMENTOS
+--=========================================
+-- PERFIS
+INSERT INTO public.perfis_sistema (nome, descricao)
+VALUES
+('ADMIN', 'Acesso total'),
+('EDITOR', 'Pode editar dados'),
+('VISUALIZADOR', 'Somente leitura')
+ON CONFLICT (nome) DO NOTHING;
+
+-- PERMISSÕES
+INSERT INTO public.permissoes (codigo, descricao)
+VALUES
+('DASHBOARD', 'Acessar dashboard'),
+('CAD_SERVIDOR', 'Cadastro de servidores'),
+('CAD_CARGO', 'Cadastro de cargos'),
+('CAD_NUCLEO', 'Cadastro de núcleos'),
+('CAD_USUARIO', 'Cadastro do sistema')
+ON CONFLICT (codigo) DO NOTHING;
+
+--=================================
+-- RELACIONAMENTO PERFIL x PERMISSÃO
+--==================================
+INSERT INTO public.perfil_permissao (id_perfil, id_permissao)
+SELECT p.id, pm.id
+FROM public.perfis_sistema p
+CROSS JOIN public.permissoes pm
+WHERE p.nome = 'ADMIN'
+ON CONFLICT DO NOTHING;
+
+--===================================
+-- EDITOR
+--===================================
+-- EDITOR pode mexer em servidor
+INSERT INTO public.perfil_permissao (id_perfil, id_permissao)
+SELECT p.id, pm.id
+FROM public.perfis_sistema p
+JOIN public.permissoes pm ON pm.codigo IN ('DASHBOARD','CAD_SERVIDOR')
+WHERE p.nome = 'EDITOR'
+ON CONFLICT DO NOTHING;
+
+-- VISUALIZADOR só vê dashboard
+INSERT INTO public.perfil_permissao (id_perfil, id_permissao)
+SELECT p.id, pm.id
+FROM public.perfis_sistema p
+JOIN public.permissoes pm ON pm.codigo = 'DASHBOARD'
+WHERE p.nome = 'VISUALIZADOR'
+ON CONFLICT DO NOTHING;
+
+

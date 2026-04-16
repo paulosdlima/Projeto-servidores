@@ -1,0 +1,1046 @@
+const total = Number($('Total de Servidores').first().json.total_servidores || 0);
+
+const aniversariantes = $('Aniversariantes do mês')
+  .all()
+  .map(i => i.json || {})
+  .filter(a => a && Object.keys(a).length > 0 && (a.nome_completo || a.data_nascimento || a.dia_aniversario));
+
+const servidores = $('Lista de servidores')
+  .all()
+  .map(i => i.json || {})
+  .filter(s => s && Object.keys(s).length > 0 && (s.nome_completo || s.cpf || s.status));
+
+const nucleos = $('Lista de Núcleos')
+  .all()
+  .map(i => i.json || {})
+  .filter(n => n && Object.keys(n).length > 0 && n.id);
+
+const cargos = $('Lista de Cargos')
+  .all()
+  .map(i => i.json || {})
+  .filter(c => c && Object.keys(c).length > 0 && c.id);
+
+const perfis = $('Lista de Perfis')
+  .all()
+  .map(i => i.json || {})
+  .filter(p => p && Object.keys(p).length > 0 && p.id);
+
+const usuariosSistema = $('Lista de Usuários Sistema')
+  .all()
+  .map(i => i.json || {})
+  .filter(u => u && Object.keys(u).length > 0 && u.id);
+
+const webhookData = $('Webhook').first().json || {};
+const query = webhookData.query || {};
+
+const loginParam = String(query.login || '').trim();
+const perfilParamRaw = String(query.perfil || '').trim();
+const perfilParam = perfilParamRaw.toUpperCase().trim();
+const pagina = String(query.pagina || 'dashboard').trim().toLowerCase();
+const acao = String(query.acao || '').trim().toLowerCase();
+const entidade = String(query.entidade || '').trim().toLowerCase();
+const msg = String(query.msg || '').trim().toLowerCase();
+
+const desenvolvedorNome = 'Paulo Lima';
+const anoRodape = new Date().getFullYear();
+
+let permissoes = [];
+try {
+  permissoes = $('Permissões do Perfil')
+    .all()
+    .map(i => i.json || {})
+    .filter(p => p && p.codigo)
+    .map(p => String(p.codigo).toUpperCase());
+} catch (e) {
+  permissoes = [];
+}
+
+const isAdmin = perfilParam === 'ADMIN' || perfilParam === 'ADMINISTRADOR';
+
+function temPermissao(codigo) {
+  return permissoes.includes(String(codigo).toUpperCase());
+}
+
+function pode(codigo) {
+  return isAdmin || temPermissao(codigo);
+}
+
+function escapeHtml(valor) {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatarData(data) {
+  if (!data) return '';
+  const texto = String(data).trim();
+
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(texto)) return texto;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    const [ano, mes, dia] = texto.split('-');
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  const d = new Date(texto);
+  if (isNaN(d.getTime())) return texto;
+
+  return d.toLocaleDateString('pt-BR');
+}
+
+function getStatusBadge(status) {
+  const s = String(status || '').toUpperCase().trim();
+  let classe = 'status-ativo';
+  if (s === 'INATIVO') classe = 'status-inativo';
+  else if (s === 'AFASTADO') classe = 'status-afastado';
+  else if (s === 'LICENCA') classe = 'status-licenca';
+  return `<span class="status-badge ${classe}">${escapeHtml(status || '')}</span>`;
+}
+
+function isSelected(a, b) {
+  return String(a ?? '') === String(b ?? '') ? 'selected' : '';
+}
+
+function findById(arr, id) {
+  return arr.find(x => String(x.id) === String(id)) || null;
+}
+
+if (!loginParam) {
+  return [{
+    json: {
+      html: `<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="refresh" content="0;url=/webhook/login">
+  <title>Redirecionando...</title>
+</head>
+<body>
+  Redirecionando para o login...
+</body>
+</html>`
+    }
+  }];
+}
+
+const queryBase = `login=${encodeURIComponent(loginParam)}&perfil=${encodeURIComponent(perfilParamRaw)}`;
+const urlDashboard = `/webhook/dashboard?pagina=dashboard&${queryBase}`;
+const urlCadastroServidores = `/webhook/dashboard?pagina=cadastro-servidores&${queryBase}`;
+const urlCadastroSistema = `/webhook/dashboard?pagina=cadastro-sistema&${queryBase}`;
+const urlCadastroCargo = `/webhook/dashboard?pagina=cadastro-cargo&${queryBase}`;
+const urlCadastroNucleo = `/webhook/dashboard?pagina=cadastro-nucleo&${queryBase}`;
+
+const menuCadastroServidores = pode('CAD_SERVIDOR')
+  ? `<a href="${urlCadastroServidores}" class="menu-link ${pagina === 'cadastro-servidores' ? 'ativo' : ''}"><span class="menu-icon">👥</span><span>Servidores</span></a>`
+  : '';
+
+const menuCadastroSistema = pode('CAD_USUARIO')
+  ? `<a href="${urlCadastroSistema}" class="menu-link ${pagina === 'cadastro-sistema' ? 'ativo' : ''}"><span class="menu-icon">⚙️</span><span>Administradores</span></a>`
+  : '';
+
+const menuCadastroCargo = pode('CAD_CARGO')
+  ? `<a href="${urlCadastroCargo}" class="menu-link ${pagina === 'cadastro-cargo' ? 'ativo' : ''}"><span class="menu-icon">🧾</span><span>Cargos</span></a>`
+  : '';
+
+const menuCadastroNucleo = pode('CAD_NUCLEO')
+  ? `<a href="${urlCadastroNucleo}" class="menu-link ${pagina === 'cadastro-nucleo' ? 'ativo' : ''}"><span class="menu-icon">📍</span><span>Núcleos</span></a>`
+  : '';
+
+const menuPerfilInfo = perfilParamRaw || 'SEM PERFIL';
+
+const registroEdicaoServidor = (acao === 'editar' && entidade === 'servidor' && query.id) ? findById(servidores, query.id) : null;
+const registroEdicaoCargo = (acao === 'editar' && entidade === 'cargo' && query.id) ? findById(cargos, query.id) : null;
+const registroEdicaoNucleo = (acao === 'editar' && entidade === 'nucleo' && query.id) ? findById(nucleos, query.id) : null;
+const registroEdicaoUsuario = (acao === 'editar' && entidade === 'usuario' && query.id) ? findById(usuariosSistema, query.id) : null;
+
+const formServidor = {
+  id: registroEdicaoServidor ? registroEdicaoServidor.id : (query.id || ''),
+  cpf: registroEdicaoServidor ? (registroEdicaoServidor.cpf || '') : (query.cpf || ''),
+  nome_completo: registroEdicaoServidor ? (registroEdicaoServidor.nome_completo || '') : (query.nome_completo || ''),
+  data_nascimento: registroEdicaoServidor ? String(registroEdicaoServidor.data_nascimento || '') : (query.data_nascimento || ''),
+  id_nucleo_lotacao: registroEdicaoServidor ? (registroEdicaoServidor.id_nucleo_lotacao || '') : (query.id_nucleo_lotacao || ''),
+  id_cargo: registroEdicaoServidor ? (registroEdicaoServidor.id_cargo || '') : (query.id_cargo || ''),
+  email: registroEdicaoServidor ? (registroEdicaoServidor.email || '') : (query.email || ''),
+  contato: registroEdicaoServidor ? (registroEdicaoServidor.contato || '') : (query.contato || ''),
+  sexo: registroEdicaoServidor ? (registroEdicaoServidor.sexo || '') : (query.sexo || ''),
+  status: registroEdicaoServidor ? (registroEdicaoServidor.status || 'ATIVO') : (query.status || 'ATIVO')
+};
+
+const formCargo = {
+  id: registroEdicaoCargo ? registroEdicaoCargo.id : (query.id || ''),
+  descricao: registroEdicaoCargo ? (registroEdicaoCargo.descricao || '') : (query.cargo_descricao || '')
+};
+
+const formNucleo = {
+  id: registroEdicaoNucleo ? registroEdicaoNucleo.id : (query.id || ''),
+  descricao: registroEdicaoNucleo ? (registroEdicaoNucleo.descricao || '') : (query.nucleo_descricao || ''),
+  sigla: registroEdicaoNucleo ? (registroEdicaoNucleo.sigla || '') : (query.nucleo_sigla || '')
+};
+
+const formUsuario = {
+  id: registroEdicaoUsuario ? registroEdicaoUsuario.id : (query.id || ''),
+  nome_completo: registroEdicaoUsuario ? (registroEdicaoUsuario.nome_completo || '') : (query.usuario_nome_completo || ''),
+  login: registroEdicaoUsuario ? (registroEdicaoUsuario.login || '') : (query.usuario_login || ''),
+  senha: '',
+  id_perfil: registroEdicaoUsuario ? (registroEdicaoUsuario.id_perfil || '') : (query.usuario_id_perfil || ''),
+  status: registroEdicaoUsuario ? (registroEdicaoUsuario.status || 'ATIVO') : (query.usuario_status || 'ATIVO')
+};
+
+const sucessoSalvar = msg === 'salvo'
+  ? `<div class="alert alert-success"><span class="alert-icon">✅</span><span>Registro salvo com sucesso.</span></div>`
+  : '';
+
+const sucessoExcluir = msg === 'excluido'
+  ? `<div class="alert alert-success"><span class="alert-icon">🗑️</span><span>Registro excluído com sucesso.</span></div>`
+  : '';
+
+const erroAcao = msg === 'erro'
+  ? `<div class="alert alert-error"><span class="alert-icon">⚠️</span><span>Não foi possível concluir a operação. Verifique os campos e tente novamente.</span></div>`
+  : '';
+
+const htmlAniversariantes = aniversariantes.length
+  ? aniversariantes.map(a => `
+      <tr>
+        <td>${escapeHtml(a.dia_aniversario || '')}</td>
+        <td>${escapeHtml(a.nome_completo || '')}</td>
+        <td>${escapeHtml(formatarData(a.data_nascimento))}</td>
+        <td>${escapeHtml(a.nucleo_lotacao || '')}</td>
+        <td>${escapeHtml(a.cargo || '')}</td>
+      </tr>
+    `).join('')
+  : `<tr><td colspan="5">Nenhum aniversariante neste mês.</td></tr>`;
+
+const htmlServidores = servidores.length
+  ? servidores.map(s => {
+      const editUrl = `/webhook/dashboard?pagina=cadastro-servidores&acao=editar&entidade=servidor&id=${encodeURIComponent(s.id)}&${queryBase}`;
+      const deleteUrl = `/webhook/dashboard-acao?pagina=cadastro-servidores&acao=excluir&entidade=servidor&id=${encodeURIComponent(s.id)}&${queryBase}`;
+      return `
+      <tr>
+        <td>${escapeHtml(s.cpf || '')}</td>
+        <td>${escapeHtml(s.nome_completo || '')}</td>
+        <td>${escapeHtml(formatarData(s.data_nascimento))}</td>
+        <td>${escapeHtml(s.nucleo_lotacao || '')}</td>
+        <td>${escapeHtml(s.cargo || '')}</td>
+        <td>${getStatusBadge(s.status || '')}</td>
+        <td>
+          <div class="acoes">
+            <a class="link-acao editar" href="${editUrl}">Editar</a>
+            <a class="link-acao excluir" href="${deleteUrl}" onclick="return confirm('Deseja excluir este servidor?');">Excluir</a>
+          </div>
+        </td>
+      </tr>`;
+    }).join('')
+  : `<tr><td colspan="7">Nenhum servidor cadastrado.</td></tr>`;
+
+const htmlCargos = cargos.length
+  ? cargos.map(c => {
+      const editUrl = `/webhook/dashboard?pagina=cadastro-cargo&acao=editar&entidade=cargo&id=${encodeURIComponent(c.id)}&${queryBase}`;
+      return `<tr>
+        <td>${escapeHtml(c.id)}</td>
+        <td>${escapeHtml(c.descricao || '')}</td>
+        <td><div class="acoes"><a class="link-acao editar" href="${editUrl}">Editar</a></div></td>
+      </tr>`;
+    }).join('')
+  : `<tr><td colspan="3">Nenhum cargo cadastrado.</td></tr>`;
+
+const htmlNucleos = nucleos.length
+  ? nucleos.map(n => {
+      const editUrl = `/webhook/dashboard?pagina=cadastro-nucleo&acao=editar&entidade=nucleo&id=${encodeURIComponent(n.id)}&${queryBase}`;
+      return `<tr>
+        <td>${escapeHtml(n.id)}</td>
+        <td>${escapeHtml(n.descricao || '')}</td>
+        <td>${escapeHtml(n.sigla || '')}</td>
+        <td><div class="acoes"><a class="link-acao editar" href="${editUrl}">Editar</a></div></td>
+      </tr>`;
+    }).join('')
+  : `<tr><td colspan="4">Nenhum núcleo cadastrado.</td></tr>`;
+
+const htmlUsuarios = usuariosSistema.length
+  ? usuariosSistema.map(u => {
+      const editUrl = `/webhook/dashboard?pagina=cadastro-sistema&acao=editar&entidade=usuario&id=${encodeURIComponent(u.id)}&${queryBase}`;
+      return `<tr>
+        <td>${escapeHtml(u.nome_completo || '')}</td>
+        <td>${escapeHtml(u.login || '')}</td>
+        <td>${escapeHtml(u.perfil || '')}</td>
+        <td>${getStatusBadge(u.status || '')}</td>
+        <td><div class="acoes"><a class="link-acao editar" href="${editUrl}">Editar</a></div></td>
+      </tr>`;
+    }).join('')
+  : `<tr><td colspan="5">Nenhum usuário cadastrado.</td></tr>`;
+
+const nucleosOptions = [
+  `<option value="">Selecione...</option>`,
+  ...nucleos.map(n => `<option value="${escapeHtml(n.id)}" ${isSelected(formServidor.id_nucleo_lotacao, n.id)}>${escapeHtml(n.descricao || '')}${n.sigla ? ` (${escapeHtml(n.sigla)})` : ''}</option>`)
+].join('');
+
+const cargosOptions = [
+  `<option value="">Selecione...</option>`,
+  ...cargos.map(c => `<option value="${escapeHtml(c.id)}" ${isSelected(formServidor.id_cargo, c.id)}>${escapeHtml(c.descricao || '')}</option>`)
+].join('');
+
+const perfisOptions = [
+  `<option value="">Selecione...</option>`,
+  ...perfis.map(p => `<option value="${escapeHtml(p.id)}" ${isSelected(formUsuario.id_perfil, p.id)}>${escapeHtml(p.nome || '')}</option>`)
+].join('');
+
+const paginaRestrita =
+  (pagina === 'cadastro-servidores' && !pode('CAD_SERVIDOR')) ||
+  (pagina === 'cadastro-sistema' && !pode('CAD_USUARIO')) ||
+  (pagina === 'cadastro-cargo' && !pode('CAD_CARGO')) ||
+  (pagina === 'cadastro-nucleo' && !pode('CAD_NUCLEO'));
+
+const tagPermissoes = permissoes.length
+  ? permissoes.join(', ')
+  : (isAdmin ? 'ADMIN (fallback)' : 'nenhuma');
+
+const hoje = new Date();
+const diaHoje = hoje.getDate();
+
+const aniversariantesHoje = aniversariantes.filter(a => {
+  return Number(a.dia_aniversario) === Number(diaHoje);
+});
+
+const tituloAniversarioHoje = aniversariantesHoje.length === 1
+  ? 'Hoje temos um aniversariante especial!'
+  : 'Hoje temos aniversariantes especiais!';
+
+const subtituloAniversarioHoje = aniversariantesHoje.length === 1
+  ? 'Vamos celebrar esta data especial 🎉'
+  : 'Vamos celebrar estas datas especiais 🎉';
+
+const alertaAniversarioHoje = aniversariantesHoje.length
+  ? `
+    <div class="card full card-alerta-aniversario">
+      <div class="alerta-aniversario-wrap">
+        <div class="alerta-aniversario-icon">🎉</div>
+        <div class="alerta-aniversario-conteudo">
+          <div class="alerta-aniversario-titulo">${tituloAniversarioHoje}</div>
+          <div class="alerta-aniversario-subtitulo">${subtituloAniversarioHoje}</div>
+          <div class="alerta-aniversario-texto">
+            ${aniversariantesHoje.map(a => `
+              <span class="aniversariante-chip">
+                🎂 ${escapeHtml(a.nome_completo || '')}
+                ${a.nucleo_lotacao ? `<small class="aniversariante-nucleo">• ${escapeHtml(a.nucleo_lotacao)}</small>` : ''}
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `
+  : '';
+
+let conteudoPagina = '';
+
+if (paginaRestrita) {
+  conteudoPagina = `
+    <div class="card full">
+      <h2>Acesso negado</h2>
+      <div class="placeholder placeholder-denied">
+        <div class="placeholder-icon">⛔</div>
+        <div class="placeholder-title">Você não tem permissão para acessar esta área</div>
+        <div class="placeholder-text">Seu perfil não pode acessar esta página.</div>
+        <div class="placeholder-actions">
+          <a class="btn-link" href="${urlDashboard}">Voltar ao dashboard</a>
+        </div>
+      </div>
+    </div>`;
+} else if (pagina === 'cadastro-servidores') {
+  conteudoPagina = `
+    <div class="card full">
+      <h2>Servidores</h2>
+      ${sucessoSalvar}${sucessoExcluir}${erroAcao}
+      <form class="form-grid" method="GET" action="/webhook/dashboard-acao">
+        <input type="hidden" name="pagina" value="cadastro-servidores">
+        <input type="hidden" name="acao" value="salvar">
+        <input type="hidden" name="entidade" value="servidor">
+        <input type="hidden" name="login" value="${escapeHtml(loginParam)}">
+        <input type="hidden" name="perfil" value="${escapeHtml(perfilParamRaw)}">
+        <input type="hidden" name="id" value="${escapeHtml(formServidor.id)}">
+
+        <div class="field"><label>CPF *</label><input type="text" name="cpf" maxlength="11" value="${escapeHtml(formServidor.cpf)}" placeholder="Somente números" required></div>
+        <div class="field field-span-2"><label>Nome completo *</label><input type="text" name="nome_completo" value="${escapeHtml(formServidor.nome_completo)}" required></div>
+        <div class="field"><label>Data de nascimento *</label><input type="date" name="data_nascimento" value="${escapeHtml(formServidor.data_nascimento)}" required></div>
+        <div class="field"><label>Núcleo de lotação *</label><select name="id_nucleo_lotacao" required>${nucleosOptions}</select></div>
+        <div class="field"><label>Cargo</label><select name="id_cargo">${cargosOptions}</select></div>
+        <div class="field"><label>E-mail</label><input type="email" name="email" value="${escapeHtml(formServidor.email)}"></div>
+        <div class="field"><label>Contato</label><input type="text" name="contato" value="${escapeHtml(formServidor.contato)}"></div>
+        <div class="field"><label>Sexo</label><select name="sexo"><option value="">Selecione...</option><option value="MASCULINO" ${isSelected(formServidor.sexo, 'MASCULINO')}>MASCULINO</option><option value="FEMININO" ${isSelected(formServidor.sexo, 'FEMININO')}>FEMININO</option><option value="OUTRO" ${isSelected(formServidor.sexo, 'OUTRO')}>OUTRO</option><option value="NAO INFORMADO" ${isSelected(formServidor.sexo, 'NAO INFORMADO')}>NAO INFORMADO</option></select></div>
+        <div class="field"><label>Status</label><select name="status"><option value="ATIVO" ${isSelected(formServidor.status, 'ATIVO')}>ATIVO</option><option value="INATIVO" ${isSelected(formServidor.status, 'INATIVO')}>INATIVO</option><option value="AFASTADO" ${isSelected(formServidor.status, 'AFASTADO')}>AFASTADO</option><option value="LICENCA" ${isSelected(formServidor.status, 'LICENCA')}>LICENCA</option></select></div>
+        <div class="form-actions field-span-2"><button type="submit" class="btn">${formServidor.id ? 'Atualizar servidor' : 'Salvar servidor'}</button><a class="btn-link btn-secondary" href="${urlCadastroServidores}">Novo cadastro</a></div>
+      </form>
+    </div>
+    <div class="card full">
+      <h2>Servidores cadastrados</h2>
+      <div class="tableWrap">
+        <table>
+          <thead><tr><th>CPF</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>${htmlServidores}</tbody>
+        </table>
+      </div>
+    </div>`;
+} else if (pagina === 'cadastro-cargo') {
+  conteudoPagina = `
+    <div class="card full">
+      <h2>Cargos</h2>
+      ${sucessoSalvar}${erroAcao}
+      <form class="form-grid" method="GET" action="/webhook/dashboard-acao">
+        <input type="hidden" name="pagina" value="cadastro-cargo">
+        <input type="hidden" name="acao" value="salvar">
+        <input type="hidden" name="entidade" value="cargo">
+        <input type="hidden" name="login" value="${escapeHtml(loginParam)}">
+        <input type="hidden" name="perfil" value="${escapeHtml(perfilParamRaw)}">
+        <input type="hidden" name="id" value="${escapeHtml(formCargo.id)}">
+        <div class="field field-span-2"><label>Descrição *</label><input type="text" name="cargo_descricao" value="${escapeHtml(formCargo.descricao)}" required></div>
+        <div class="form-actions field-span-2"><button type="submit" class="btn">${formCargo.id ? 'Atualizar cargo' : 'Salvar cargo'}</button><a class="btn-link btn-secondary" href="${urlCadastroCargo}">Novo cadastro</a></div>
+      </form>
+    </div>
+    <div class="card full">
+      <h2>Cargos cadastrados</h2>
+      <div class="tableWrap">
+        <table>
+          <thead><tr><th>ID</th><th>Descrição</th><th>Ações</th></tr></thead>
+          <tbody>${htmlCargos}</tbody>
+        </table>
+      </div>
+    </div>`;
+} else if (pagina === 'cadastro-nucleo') {
+  conteudoPagina = `
+    <div class="card full">
+      <h2>Núcleos</h2>
+      ${sucessoSalvar}${erroAcao}
+      <form class="form-grid" method="GET" action="/webhook/dashboard-acao">
+        <input type="hidden" name="pagina" value="cadastro-nucleo">
+        <input type="hidden" name="acao" value="salvar">
+        <input type="hidden" name="entidade" value="nucleo">
+        <input type="hidden" name="login" value="${escapeHtml(loginParam)}">
+        <input type="hidden" name="perfil" value="${escapeHtml(perfilParamRaw)}">
+        <input type="hidden" name="id" value="${escapeHtml(formNucleo.id)}">
+        <div class="field field-span-2"><label>Descrição *</label><input type="text" name="nucleo_descricao" value="${escapeHtml(formNucleo.descricao)}" required></div>
+        <div class="field"><label>Sigla *</label><input type="text" name="nucleo_sigla" value="${escapeHtml(formNucleo.sigla)}" required></div>
+        <div class="form-actions field-span-2"><button type="submit" class="btn">${formNucleo.id ? 'Atualizar núcleo' : 'Salvar núcleo'}</button><a class="btn-link btn-secondary" href="${urlCadastroNucleo}">Novo cadastro</a></div>
+      </form>
+    </div>
+    <div class="card full">
+      <h2>Núcleos cadastrados</h2>
+      <div class="tableWrap">
+        <table>
+          <thead><tr><th>ID</th><th>Descrição</th><th>Sigla</th><th>Ações</th></tr></thead>
+          <tbody>${htmlNucleos}</tbody>
+        </table>
+      </div>
+    </div>`;
+} else if (pagina === 'cadastro-sistema') {
+  conteudoPagina = `
+    <div class="card full">
+      <h2>Administradores</h2>
+      ${sucessoSalvar}${erroAcao}
+      <form class="form-grid" method="GET" action="/webhook/dashboard-acao">
+        <input type="hidden" name="pagina" value="cadastro-sistema">
+        <input type="hidden" name="acao" value="salvar">
+        <input type="hidden" name="entidade" value="usuario">
+        <input type="hidden" name="login" value="${escapeHtml(loginParam)}">
+        <input type="hidden" name="perfil" value="${escapeHtml(perfilParamRaw)}">
+        <input type="hidden" name="id" value="${escapeHtml(formUsuario.id)}">
+        <div class="field field-span-2"><label>Nome completo *</label><input type="text" name="usuario_nome_completo" value="${escapeHtml(formUsuario.nome_completo)}" required></div>
+        <div class="field"><label>Login *</label><input type="text" name="usuario_login" value="${escapeHtml(formUsuario.login)}" required></div>
+        <div class="field"><label>Senha ${formUsuario.id ? '' : '*'}</label><input type="text" name="usuario_senha" value=""></div>
+        <div class="field"><label>Perfil *</label><select name="usuario_id_perfil" required>${perfisOptions}</select></div>
+        <div class="field"><label>Status</label><select name="usuario_status"><option value="ATIVO" ${isSelected(formUsuario.status, 'ATIVO')}>ATIVO</option><option value="INATIVO" ${isSelected(formUsuario.status, 'INATIVO')}>INATIVO</option></select></div>
+        <div class="form-actions field-span-2"><button type="submit" class="btn">${formUsuario.id ? 'Atualizar usuário' : 'Salvar usuário'}</button><a class="btn-link btn-secondary" href="${urlCadastroSistema}">Novo cadastro</a></div>
+      </form>
+    </div>
+    <div class="card full">
+      <h2>Usuários do sistema</h2>
+      <div class="tableWrap">
+        <table>
+          <thead><tr><th>Nome</th><th>Login</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>${htmlUsuarios}</tbody>
+        </table>
+      </div>
+    </div>`;
+} else {
+  conteudoPagina = `
+    ${alertaAniversarioHoje}
+    <div class="grid">
+      <div class="card kpi">
+        <div class="kpi-head"><span class="kpi-icon">👤</span><span class="l">Total de servidores</span></div>
+        <div class="v">${total}</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-head"><span class="kpi-icon">🎂</span><span class="l">Aniversariantes do mês</span></div>
+        <div class="v">${aniversariantes.length}</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-head"><span class="kpi-icon">🛡️</span><span class="l">Perfil em uso</span></div>
+        <div class="v" style="font-size:24px;">${escapeHtml(menuPerfilInfo)}</div>
+      </div>
+
+      <div class="card full">
+        <h2>Aniversariantes do mês</h2>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>Dia</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th></tr></thead>
+            <tbody>${htmlAniversariantes}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card full">
+        <h2>Lista de servidores</h2>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>CPF</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th><th>Status</th></tr></thead>
+            <tbody>${servidores.length ? servidores.map(s => `
+              <tr>
+                <td>${escapeHtml(s.cpf || '')}</td>
+                <td>${escapeHtml(s.nome_completo || '')}</td>
+                <td>${escapeHtml(formatarData(s.data_nascimento))}</td>
+                <td>${escapeHtml(s.nucleo_lotacao || '')}</td>
+                <td>${escapeHtml(s.cargo || '')}</td>
+                <td>${getStatusBadge(s.status || '')}</td>
+              </tr>`).join('') : `<tr><td colspan="6">Nenhum servidor cadastrado.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+}
+
+return [{
+  json: {
+    html: `<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IC - Celebra</title>
+  <style>
+    :root{
+      --bg:#f2f5f9;
+      --panel:#ffffff;
+      --text:#18324b;
+      --muted:#5d7387;
+      --line:#d7e0ea;
+      --accent:#1f4e79;
+      --accent2:#2f6ea6;
+      --accentSoft:#eaf3fb;
+      --shadow:0 10px 28px rgba(20,40,70,.08);
+      --shadowHover:0 14px 30px rgba(20,40,70,.14);
+      --radius:16px;
+      --ok-bg:#e8f7ee;
+      --ok-text:#1f7a45;
+      --warn-bg:#fff4e5;
+      --warn-text:#a15c00;
+      --info-bg:#eef3ff;
+      --info-text:#365ca8;
+      --danger-bg:#fdecec;
+      --danger-text:#b42318;
+      --error-bg:#fff3f3;
+      --error-line:#efc5c5;
+      --success-bg:#eefbf3;
+      --success-line:#bde7cb;
+    }
+
+    *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);}
+
+    .top{
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      color:#fff;
+      padding:22px 28px;
+      box-shadow:0 8px 20px rgba(0,0,0,.08);
+    }
+
+    .top h1{margin:0;font-size:28px;}
+    .top p{margin:8px 0 0;opacity:.94;}
+
+    .layout{
+      display:grid;
+      grid-template-columns:260px 1fr;
+      min-height:calc(100vh - 94px);
+    }
+
+    .sidebar{
+      background:#edf3f8;
+      border-right:1px solid var(--line);
+      padding:18px;
+    }
+
+    .menu-title{
+      font-size:12px;
+      text-transform:uppercase;
+      letter-spacing:.08em;
+      color:var(--muted);
+      margin:6px 0 12px;
+    }
+
+    .menu{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .menu-link{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      text-decoration:none;
+      color:var(--text);
+      padding:13px 14px;
+      border-radius:12px;
+      background:#fff;
+      border:1px solid var(--line);
+      font-weight:700;
+      transition:.2s ease;
+      box-shadow:0 3px 10px rgba(0,0,0,.03);
+    }
+
+    .menu-link:hover{
+      transform:translateY(-2px);
+      box-shadow:var(--shadowHover);
+    }
+
+    .menu-link.ativo{
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      color:#fff;
+      border-color:transparent;
+    }
+
+    .menu-icon{
+      width:22px;
+      text-align:center;
+      font-size:16px;
+    }
+
+    .perfil-box{
+      margin-top:18px;
+      padding:16px;
+      background:#fff;
+      border:1px solid var(--line);
+      border-radius:14px;
+      box-shadow:var(--shadow);
+    }
+
+    .perfil-box .rotulo{
+      font-size:12px;
+      color:var(--muted);
+      margin-bottom:6px;
+    }
+
+    .perfil-box .valor{
+      font-weight:700;
+      word-break:break-word;
+    }
+
+    .main{padding:20px;}
+
+    .meta{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      margin:0 0 18px;
+    }
+
+    .tag{
+      background:#fff;
+      border:1px solid var(--line);
+      padding:10px 14px;
+      border-radius:999px;
+      color:var(--muted);
+      box-shadow:0 4px 10px rgba(0,0,0,.03);
+    }
+
+    .toolbar{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      margin-bottom:18px;
+      flex-wrap:wrap;
+    }
+
+    .btn,.btn-link{
+      border:none;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      color:#fff;
+      padding:12px 16px;
+      border-radius:12px;
+      font-weight:700;
+      cursor:pointer;
+      text-decoration:none;
+      display:inline-block;
+      transition:.2s ease;
+      box-shadow:0 6px 16px rgba(31,78,121,.18);
+    }
+
+    .btn:hover,.btn-link:hover{
+      transform:translateY(-1px);
+      filter:brightness(1.03);
+    }
+
+    .btn-secondary{
+      background:#ffffff;
+      color:var(--text);
+      border:1px solid var(--line);
+      box-shadow:none;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns:repeat(12,1fr);
+      gap:16px;
+    }
+
+    .card{
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      transition:.2s ease;
+    }
+
+    .card:hover{
+      transform:translateY(-2px);
+      box-shadow:var(--shadowHover);
+    }
+
+    .kpi{
+      grid-column:span 4;
+      padding:18px;
+    }
+
+    .kpi-head{
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+
+    .kpi-icon{
+      width:34px;
+      height:34px;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:10px;
+      background:var(--accentSoft);
+      font-size:18px;
+    }
+
+    .kpi .l{font-size:13px;color:var(--muted);}
+    .kpi .v{font-size:34px;font-weight:700;margin-top:10px;word-break:break-word;}
+
+    .full{grid-column:span 12;padding:18px;}
+    h2{margin:0 0 14px;font-size:18px;}
+
+    .tableWrap{
+      overflow:auto;
+      border-radius:14px;
+      border:1px solid var(--line);
+      background:#fff;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      min-width:980px;
+      background:#fff;
+    }
+
+    th,td{
+      padding:12px 10px;
+      border-bottom:1px solid var(--line);
+      text-align:left;
+      font-size:14px;
+      vertical-align:middle;
+    }
+
+    th{
+      background:#f4f8fc;
+      color:#35526d;
+      position:sticky;
+      top:0;
+      z-index:1;
+    }
+
+    .status-badge{
+      display:inline-block;
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:700;
+    }
+
+    .status-ativo{background:var(--ok-bg);color:var(--ok-text);}
+    .status-inativo{background:var(--danger-bg);color:var(--danger-text);}
+    .status-afastado{background:var(--warn-bg);color:var(--warn-text);}
+    .status-licenca{background:var(--info-bg);color:var(--info-text);}
+
+    .placeholder{
+      border:1px dashed var(--line);
+      border-radius:14px;
+      padding:36px 22px;
+      text-align:center;
+      background:linear-gradient(180deg, #fbfdff 0%, #f6f9fc 100%);
+    }
+
+    .placeholder-denied{
+      border-color:#f0c2c2;
+      background:linear-gradient(180deg, #fff9f9 0%, #fff3f3 100%);
+    }
+
+    .placeholder-icon{font-size:42px;margin-bottom:10px;}
+    .placeholder-title{font-size:22px;font-weight:700;margin-bottom:8px;}
+    .placeholder-text{color:var(--muted);line-height:1.6;margin-bottom:18px;}
+    .placeholder-actions{margin-top:8px;}
+
+    .alert{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:14px 16px;
+      border-radius:14px;
+      margin-bottom:16px;
+      font-size:14px;
+      border:1px solid transparent;
+    }
+
+    .alert-icon{font-size:18px;}
+
+    .alert-success{
+      background:var(--success-bg);
+      border-color:var(--success-line);
+      color:#226642;
+    }
+
+    .alert-error{
+      background:var(--error-bg);
+      border-color:var(--error-line);
+      color:#9b2c2c;
+    }
+
+    .form-grid{
+      display:grid;
+      grid-template-columns:repeat(2, minmax(220px, 1fr));
+      gap:16px;
+    }
+
+    .field{
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+
+    .field label{
+      font-size:13px;
+      color:var(--muted);
+      font-weight:700;
+    }
+
+    .field input,.field select{
+      width:100%;
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:12px 14px;
+      font-size:14px;
+      background:#fff;
+      color:var(--text);
+      transition:.2s ease;
+    }
+
+    .field input:focus,.field select:focus{
+      outline:none;
+      border-color:var(--accent2);
+      box-shadow:0 0 0 4px rgba(47,110,166,.12);
+    }
+
+    .field-span-2{grid-column:span 2;}
+
+    .form-actions{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-top:4px;
+    }
+
+    .acoes{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+
+    .link-acao{
+      padding:7px 10px;
+      border-radius:10px;
+      text-decoration:none;
+      font-size:12px;
+      font-weight:700;
+      display:inline-block;
+      transition:.2s ease;
+    }
+
+    .link-acao:hover{
+      transform:translateY(-1px);
+    }
+
+    .link-acao.editar{background:#eef3ff;color:#365ca8;}
+    .link-acao.excluir{background:#fdecec;color:#b42318;}
+
+    .card-alerta-aniversario{
+      margin-bottom:16px;
+      border:1px solid #ffd8a8;
+      background:linear-gradient(135deg, #fff8ef 0%, #fff3df 100%);
+      animation:pulseBirthday 1.8s infinite;
+    }
+
+    .alerta-aniversario-wrap{
+      display:flex;
+      align-items:center;
+      gap:16px;
+      padding:18px 20px;
+    }
+
+    .alerta-aniversario-icon{
+      width:58px;
+      height:58px;
+      min-width:58px;
+      border-radius:16px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:28px;
+      background:#ffffff;
+      box-shadow:0 6px 18px rgba(0,0,0,.08);
+    }
+
+    .alerta-aniversario-conteudo{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+
+    .alerta-aniversario-titulo{
+      font-size:20px;
+      font-weight:700;
+      color:#8a4b00;
+    }
+
+    .alerta-aniversario-subtitulo{
+      font-size:14px;
+      color:#9a6110;
+    }
+
+    .alerta-aniversario-texto{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      margin-top:6px;
+    }
+
+    .aniversariante-chip{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:8px 12px;
+      border-radius:999px;
+      background:#ffffff;
+      border:1px solid #ffd8a8;
+      color:#7a4a00;
+      font-weight:700;
+      box-shadow:0 4px 10px rgba(0,0,0,.04);
+      flex-wrap:wrap;
+    }
+
+    .aniversariante-nucleo{
+      font-size:12px;
+      color:#9a6110;
+      font-weight:600;
+    }
+
+    .footer{
+      margin-top:20px;
+      padding:14px 18px;
+      border-top:1px solid var(--line);
+      color:var(--muted);
+      font-size:13px;
+      text-align:center;
+    }
+
+    .footer strong{
+      color:var(--text);
+    }
+
+    @keyframes pulseBirthday{
+      0% { box-shadow:0 0 0 0 rgba(255, 170, 0, 0.25); }
+      70% { box-shadow:0 0 0 12px rgba(255, 170, 0, 0); }
+      100% { box-shadow:0 0 0 0 rgba(255, 170, 0, 0); }
+    }
+
+    @media (max-width:1000px){
+      .layout{grid-template-columns:1fr;}
+      .sidebar{border-right:none;border-bottom:1px solid var(--line);}
+      .kpi{grid-column:span 12;}
+      .form-grid{grid-template-columns:1fr;}
+      .field-span-2{grid-column:span 1;}
+      table{min-width:860px;}
+      .alerta-aniversario-wrap{align-items:flex-start;flex-direction:column;}
+    }
+  </style>
+  <script>
+    function logout() {
+      window.location.replace('/webhook/login');
+    }
+  </script>
+</head>
+<body>
+  <div class="top">
+    <h1>IC - Celebra</h1>
+    <p>Painel de aniversariantes e servidores do Instituto de Criminalística</p>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="menu-title">Menu principal</div>
+      <nav class="menu">
+        <a href="${urlDashboard}" class="menu-link ${pagina === 'dashboard' ? 'ativo' : ''}"><span class="menu-icon">🏠</span><span>Dashboard</span></a>
+        ${menuCadastroServidores}
+        ${menuCadastroCargo}
+        ${menuCadastroNucleo}
+        ${menuCadastroSistema}
+      </nav>
+
+      <div class="perfil-box">
+        <div class="rotulo">Usuário</div>
+        <div class="valor">${escapeHtml(loginParam)}</div>
+        <div class="rotulo" style="margin-top:10px;">Perfil</div>
+        <div class="valor">${escapeHtml(menuPerfilInfo)}</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <div class="meta">
+          <div class="tag">Usuário: ${escapeHtml(loginParam)}</div>
+          <div class="tag">Perfil: ${escapeHtml(menuPerfilInfo)}</div>
+          <div class="tag">Página: ${escapeHtml(pagina)}</div>
+          <div class="tag">Permissões: ${escapeHtml(tagPermissoes)}</div>
+          <div class="tag">Status do sistema: online</div>
+        </div>
+        <button class="btn" onclick="logout()">Sair</button>
+      </div>
+
+      ${conteudoPagina}
+
+      <div class="footer">
+        Desenvolvido por <strong>${escapeHtml(desenvolvedorNome)}</strong> • ${anoRodape}
+      </div>
+    </main>
+  </div>
+</body>
+</html>`
+  }
+}];
