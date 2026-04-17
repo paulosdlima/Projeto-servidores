@@ -1,34 +1,115 @@
-const total = Number($('Total de Servidores').first().json.total_servidores || 0);
+function escapeHtml(valor) {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-const aniversariantes = $('Aniversariantes do mês')
+function deduplicarLista(lista, gerarChave) {
+  const mapa = new Map();
+
+  for (const item of (Array.isArray(lista) ? lista : [])) {
+    if (!item || typeof item !== 'object') continue;
+
+    const chave = String(gerarChave(item) ?? '').trim();
+    if (!chave) continue;
+
+    if (!mapa.has(chave)) {
+      mapa.set(chave, item);
+    }
+  }
+
+  return Array.from(mapa.values());
+}
+
+function normalizarTexto(valor) {
+  return String(valor ?? '').trim().toUpperCase();
+}
+
+const totalNode = Number($('Total de Servidores').first().json.total_servidores || 0);
+
+const aniversariantesRaw = $('Aniversariantes do mês')
   .all()
   .map(i => i.json || {})
   .filter(a => a && Object.keys(a).length > 0 && (a.nome_completo || a.data_nascimento || a.dia_aniversario));
 
-const servidores = $('Lista de servidores')
+const servidoresRaw = $('Lista de servidores')
   .all()
   .map(i => i.json || {})
   .filter(s => s && Object.keys(s).length > 0 && (s.nome_completo || s.cpf || s.status));
 
-const nucleos = $('Lista de Núcleos')
+const nucleosRaw = $('Lista de Núcleos')
   .all()
   .map(i => i.json || {})
   .filter(n => n && Object.keys(n).length > 0 && n.id);
 
-const cargos = $('Lista de Cargos')
+const cargosRaw = $('Lista de Cargos')
   .all()
   .map(i => i.json || {})
   .filter(c => c && Object.keys(c).length > 0 && c.id);
 
-const perfis = $('Lista de Perfis')
+const perfisRaw = $('Lista de Perfis')
   .all()
   .map(i => i.json || {})
   .filter(p => p && Object.keys(p).length > 0 && p.id);
 
-const usuariosSistema = $('Lista de Usuários Sistema')
+const usuariosSistemaRaw = $('Lista de Usuários Sistema')
   .all()
   .map(i => i.json || {})
   .filter(u => u && Object.keys(u).length > 0 && u.id);
+
+const aniversariantes = deduplicarLista(aniversariantesRaw, (a) => {
+  return a.id
+    ? `ID:${a.id}`
+    : [
+        normalizarTexto(a.nome_completo),
+        normalizarTexto(a.data_nascimento),
+        normalizarTexto(a.dia_aniversario),
+        normalizarTexto(a.nucleo_lotacao),
+        normalizarTexto(a.cargo)
+      ].join('|');
+});
+
+const servidores = deduplicarLista(servidoresRaw, (s) => {
+  return s.id
+    ? `ID:${s.id}`
+    : [
+        normalizarTexto(s.cpf),
+        normalizarTexto(s.nome_completo),
+        normalizarTexto(s.data_nascimento),
+        normalizarTexto(s.nucleo_lotacao),
+        normalizarTexto(s.cargo),
+        normalizarTexto(s.status)
+      ].join('|');
+});
+
+const nucleos = deduplicarLista(nucleosRaw, (n) => {
+  return n.id
+    ? `ID:${n.id}`
+    : [normalizarTexto(n.descricao), normalizarTexto(n.sigla)].join('|');
+});
+
+const cargos = deduplicarLista(cargosRaw, (c) => {
+  return c.id
+    ? `ID:${c.id}`
+    : normalizarTexto(c.descricao);
+});
+
+const perfis = deduplicarLista(perfisRaw, (p) => {
+  return p.id
+    ? `ID:${p.id}`
+    : normalizarTexto(p.nome);
+});
+
+const usuariosSistema = deduplicarLista(usuariosSistemaRaw, (u) => {
+  return u.id
+    ? `ID:${u.id}`
+    : normalizarTexto(u.login);
+});
+
+const total = servidores.length || totalNode;
 
 const webhookData = $('Webhook').first().json || {};
 const query = webhookData.query || {};
@@ -65,15 +146,6 @@ function pode(codigo) {
   return isAdmin || temPermissao(codigo);
 }
 
-function escapeHtml(valor) {
-  return String(valor ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function formatarData(data) {
   if (!data) return '';
   const texto = String(data).trim();
@@ -89,6 +161,30 @@ function formatarData(data) {
   if (isNaN(d.getTime())) return texto;
 
   return d.toLocaleDateString('pt-BR');
+}
+
+function formatarDataParaInput(data) {
+  if (!data) return '';
+
+  const texto = String(data).trim();
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    return texto;
+  }
+
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(texto)) {
+    const [dia, mes, ano] = texto.split('/');
+    return `${ano}-${mes}-${dia}`;
+  }
+
+  const d = new Date(texto);
+  if (isNaN(d.getTime())) return '';
+
+  const ano = d.getFullYear();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+
+  return `${ano}-${mes}-${dia}`;
 }
 
 function getStatusBadge(status) {
@@ -160,7 +256,9 @@ const formServidor = {
   id: registroEdicaoServidor ? registroEdicaoServidor.id : (query.id || ''),
   cpf: registroEdicaoServidor ? (registroEdicaoServidor.cpf || '') : (query.cpf || ''),
   nome_completo: registroEdicaoServidor ? (registroEdicaoServidor.nome_completo || '') : (query.nome_completo || ''),
-  data_nascimento: registroEdicaoServidor ? String(registroEdicaoServidor.data_nascimento || '') : (query.data_nascimento || ''),
+  data_nascimento: registroEdicaoServidor
+    ? formatarDataParaInput(registroEdicaoServidor.data_nascimento || '')
+    : formatarDataParaInput(query.data_nascimento || ''),
   id_nucleo_lotacao: registroEdicaoServidor ? (registroEdicaoServidor.id_nucleo_lotacao || '') : (query.id_nucleo_lotacao || ''),
   id_cargo: registroEdicaoServidor ? (registroEdicaoServidor.id_cargo || '') : (query.id_cargo || ''),
   email: registroEdicaoServidor ? (registroEdicaoServidor.email || '') : (query.email || ''),
@@ -361,13 +459,41 @@ if (paginaRestrita) {
         <input type="hidden" name="perfil" value="${escapeHtml(perfilParamRaw)}">
         <input type="hidden" name="id" value="${escapeHtml(formServidor.id)}">
 
-        <div class="field"><label>CPF *</label><input type="text" name="cpf" maxlength="11" value="${escapeHtml(formServidor.cpf)}" placeholder="Somente números" required></div>
+        <div class="field">
+          <label>CPF *</label>
+          <input
+            type="text"
+            name="cpf"
+            id="cpf"
+            maxlength="14"
+            value="${escapeHtml(formServidor.cpf)}"
+            placeholder="000.000.000-00"
+            inputmode="numeric"
+            autocomplete="off"
+            required
+          >
+        </div>
+
         <div class="field field-span-2"><label>Nome completo *</label><input type="text" name="nome_completo" value="${escapeHtml(formServidor.nome_completo)}" required></div>
         <div class="field"><label>Data de nascimento *</label><input type="date" name="data_nascimento" value="${escapeHtml(formServidor.data_nascimento)}" required></div>
         <div class="field"><label>Núcleo de lotação *</label><select name="id_nucleo_lotacao" required>${nucleosOptions}</select></div>
         <div class="field"><label>Cargo</label><select name="id_cargo">${cargosOptions}</select></div>
         <div class="field"><label>E-mail</label><input type="email" name="email" value="${escapeHtml(formServidor.email)}"></div>
-        <div class="field"><label>Contato</label><input type="text" name="contato" value="${escapeHtml(formServidor.contato)}"></div>
+
+        <div class="field">
+          <label>Contato</label>
+          <input
+            type="text"
+            name="contato"
+            id="contato"
+            maxlength="15"
+            value="${escapeHtml(formServidor.contato)}"
+            placeholder="(63) 99999-9999"
+            inputmode="numeric"
+            autocomplete="off"
+          >
+        </div>
+
         <div class="field"><label>Sexo</label><select name="sexo"><option value="">Selecione...</option><option value="MASCULINO" ${isSelected(formServidor.sexo, 'MASCULINO')}>MASCULINO</option><option value="FEMININO" ${isSelected(formServidor.sexo, 'FEMININO')}>FEMININO</option><option value="OUTRO" ${isSelected(formServidor.sexo, 'OUTRO')}>OUTRO</option><option value="NAO INFORMADO" ${isSelected(formServidor.sexo, 'NAO INFORMADO')}>NAO INFORMADO</option></select></div>
         <div class="field"><label>Status</label><select name="status"><option value="ATIVO" ${isSelected(formServidor.status, 'ATIVO')}>ATIVO</option><option value="INATIVO" ${isSelected(formServidor.status, 'INATIVO')}>INATIVO</option><option value="AFASTADO" ${isSelected(formServidor.status, 'AFASTADO')}>AFASTADO</option><option value="LICENCA" ${isSelected(formServidor.status, 'LICENCA')}>LICENCA</option></select></div>
         <div class="form-actions field-span-2"><button type="submit" class="btn">${formServidor.id ? 'Atualizar servidor' : 'Salvar servidor'}</button><a class="btn-link btn-secondary" href="${urlCadastroServidores}">Novo cadastro</a></div>
@@ -490,19 +616,68 @@ if (paginaRestrita) {
       </div>
 
       <div class="card full">
-        <h2>Lista de servidores</h2>
+        <h2>🔎 Busca de servidores</h2>
+
+        <div class="busca-filtros">
+          <input
+            type="text"
+            id="filtroServidores"
+            class="input-busca"
+            placeholder="Digite CPF, nome, núcleo, cargo ou status..."
+            onkeyup="filtrarServidores()"
+          >
+
+          <select id="filtroNucleo" class="input-busca select-busca" onchange="filtrarServidores()">
+            <option value="">Todos os núcleos</option>
+            ${[...new Set(
+              servidores
+                .map(s => String(s.nucleo_lotacao || '').trim())
+                .filter(Boolean)
+            )]
+              .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+              .map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)
+              .join('')}
+          </select>
+
+          <select id="filtroStatus" class="input-busca select-busca" onchange="filtrarServidores()">
+            <option value="">Todos os status</option>
+            <option value="ATIVO">ATIVO</option>
+            <option value="INATIVO">INATIVO</option>
+            <option value="AFASTADO">AFASTADO</option>
+            <option value="LICENCA">LICENCA</option>
+          </select>
+
+          <button type="button" class="btn btn-secondary" onclick="limparFiltrosServidores()">Limpar</button>
+        </div>
+
+        <div class="resultado-busca" id="resultadoBuscaServidores">
+          Exibindo ${servidores.length} registro(s)
+        </div>
+
         <div class="tableWrap">
-          <table>
-            <thead><tr><th>CPF</th><th>Nome</th><th>Data de nascimento</th><th>Núcleo</th><th>Cargo</th><th>Status</th></tr></thead>
-            <tbody>${servidores.length ? servidores.map(s => `
+          <table id="tabelaServidores">
+            <thead>
               <tr>
-                <td>${escapeHtml(s.cpf || '')}</td>
-                <td>${escapeHtml(s.nome_completo || '')}</td>
-                <td>${escapeHtml(formatarData(s.data_nascimento))}</td>
-                <td>${escapeHtml(s.nucleo_lotacao || '')}</td>
-                <td>${escapeHtml(s.cargo || '')}</td>
-                <td>${getStatusBadge(s.status || '')}</td>
-              </tr>`).join('') : `<tr><td colspan="6">Nenhum servidor cadastrado.</td></tr>`}
+                <th>CPF</th>
+                <th>Nome</th>
+                <th>Data de nascimento</th>
+                <th>Núcleo</th>
+                <th>Cargo</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${servidores.length ? servidores.map(s => `
+                <tr>
+                  <td>${escapeHtml(s.cpf || '')}</td>
+                  <td>${escapeHtml(s.nome_completo || '')}</td>
+                  <td>${escapeHtml(formatarData(s.data_nascimento))}</td>
+                  <td>${escapeHtml(s.nucleo_lotacao || '')}</td>
+                  <td>${escapeHtml(s.cargo || '')}</td>
+                  <td data-status="${escapeHtml(String(s.status || '').toUpperCase())}">
+                    ${getStatusBadge(s.status || '')}
+                  </td>
+                </tr>`).join('') : `<tr><td colspan="6">Nenhum servidor cadastrado.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -961,6 +1136,45 @@ return [{
       font-weight:600;
     }
 
+    .busca-filtros{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-bottom:14px;
+    }
+
+    .input-busca{
+      width:100%;
+      max-width:420px;
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:12px 14px;
+      font-size:14px;
+      background:#fff;
+      color:var(--text);
+      transition:.2s ease;
+      box-shadow:0 2px 8px rgba(0,0,0,.03);
+    }
+
+    .select-busca{
+      max-width:240px;
+      cursor:pointer;
+    }
+
+    .input-busca:focus{
+      outline:none;
+      border-color:var(--accent2);
+      box-shadow:0 0 0 4px rgba(47,110,166,.12);
+    }
+
+    .resultado-busca{
+      margin-bottom:12px;
+      font-size:13px;
+      color:var(--muted);
+      font-weight:700;
+    }
+
     .footer{
       margin-top:20px;
       padding:14px 18px;
@@ -994,6 +1208,142 @@ return [{
     function logout() {
       window.location.replace('/webhook/login');
     }
+
+    function filtrarServidores() {
+      const inputTexto = document.getElementById('filtroServidores');
+      const inputNucleo = document.getElementById('filtroNucleo');
+      const inputStatus = document.getElementById('filtroStatus');
+      const tabela = document.getElementById('tabelaServidores');
+
+      if (!tabela) return;
+
+      const tbody = tabela.getElementsByTagName('tbody')[0];
+      if (!tbody) return;
+
+      const linhas = tbody.getElementsByTagName('tr');
+
+      const filtroTexto = (inputTexto?.value || '').toLowerCase().trim();
+      const filtroNucleo = (inputNucleo?.value || '').toLowerCase().trim();
+      const filtroStatus = (inputStatus?.value || '').toUpperCase().trim();
+
+      let visiveis = 0;
+      let existeLinhaDados = false;
+
+      for (let i = 0; i < linhas.length; i++) {
+        const colunas = linhas[i].getElementsByTagName('td');
+
+        if (colunas.length < 6) {
+          continue;
+        }
+
+        const textoLinha = (linhas[i].innerText || '').toLowerCase();
+        const nucleo = (colunas[3]?.innerText || '').toLowerCase().trim();
+        const status = (
+          colunas[5]?.getAttribute('data-status') ||
+          colunas[5]?.innerText ||
+          ''
+        ).toUpperCase().trim();
+
+        const atendeTexto = !filtroTexto || textoLinha.includes(filtroTexto);
+        const atendeNucleo = !filtroNucleo || nucleo === filtroNucleo;
+        const atendeStatus = !filtroStatus || status.includes(filtroStatus);
+
+        const mostrar = atendeTexto && atendeNucleo && atendeStatus;
+
+        linhas[i].style.display = mostrar ? '' : 'none';
+
+        existeLinhaDados = true;
+        if (mostrar) visiveis++;
+      }
+
+      const resultado = document.getElementById('resultadoBuscaServidores');
+      if (resultado) {
+        if (!existeLinhaDados) {
+          resultado.textContent = 'Nenhum registro disponível';
+        } else {
+          resultado.textContent = 'Exibindo ' + visiveis + ' registro(s)';
+        }
+      }
+    }
+
+    function limparFiltrosServidores() {
+      const inputTexto = document.getElementById('filtroServidores');
+      const inputNucleo = document.getElementById('filtroNucleo');
+      const inputStatus = document.getElementById('filtroStatus');
+
+      if (inputTexto) inputTexto.value = '';
+      if (inputNucleo) inputNucleo.value = '';
+      if (inputStatus) inputStatus.value = '';
+
+      filtrarServidores();
+    }
+
+    function somenteNumeros(valor) {
+        return String(valor || '').replace(/\D/g, '');
+      }
+
+      function aplicarMascaraCPF(valor) {
+        let v = somenteNumeros(valor);
+
+        if (v.length > 11) v = v.slice(0, 11);
+
+        if (v.length > 9) {
+          return v.replace(/^(\d{3})(\d{3})(\d{3})(\d{0,2}).*/, '$1.$2.$3-$4');
+        }
+        if (v.length > 6) {
+          return v.replace(/^(\d{3})(\d{3})(\d{0,3}).*/, '$1.$2.$3');
+        }
+        if (v.length > 3) {
+          return v.replace(/^(\d{3})(\d{0,3}).*/, '$1.$2');
+        }
+
+        return v;
+      }
+
+    function mascararTelefone(campo) {
+      let v = somenteNumeros(campo.value);
+
+      if (v.length > 11) v = v.slice(0, 11);
+
+      if (v.length <= 10) {
+        v = v.replace(/^(\d{2})(\d)/, '($1) $2');
+        v = v.replace(/(\d{4})(\d{1,4})$/, '$1-$2');
+      } else {
+        v = v.replace(/^(\d{2})(\d)/, '($1) $2');
+        v = v.replace(/(\d{5})(\d{1,4})$/, '$1-$2');
+      }
+
+      campo.value = v;
+    }
+
+    function colarSomenteNumeros(event, campo, tipo) {
+      event.preventDefault();
+
+      const textoColado = (event.clipboardData || window.clipboardData).getData('text');
+      let numeros = somenteNumeros(textoColado);
+
+      if (tipo === 'cpf') {
+        numeros = numeros.slice(0, 11);
+        campo.value = numeros;
+        mascararCPF(campo);
+      } else {
+        numeros = numeros.slice(0, 11);
+        campo.value = numeros;
+        mascararTelefone(campo);
+      }
+
+      return false;
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      filtrarServidores();
+
+      const cpf = document.getElementById('cpf');
+      const contato = document.getElementById('contato');
+
+      if (cpf) mascararCPF(cpf);
+      if (contato) mascararTelefone(contato);
+    });
   </script>
 </head>
 <body>
